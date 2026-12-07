@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZeroWord editor test</title>
+<link rel="icon" href="data:,">
+<style>
+  body { margin: 0; font: 16px system-ui, sans-serif; background: #e8eaeb; }
+  header { padding: .8rem 1rem; background: white; }
+  output { margin-left: .5rem; }
+  #editor { height: calc(100dvh - 64px); min-height: 400px; }
+  #print-pages { display: none; }
+  @media print {
+    body { background: white; }
+    body > :not(#print-pages) { display: none !important; }
+    #print-pages { display: block; position: static; margin: 0; padding: 0; }
+    #print-pages > .docx-page {
+      position: relative; display: block; box-sizing: border-box;
+      margin: 0; border: 0; padding: 0; box-shadow: none;
+      break-inside: avoid; break-after: page;
+      print-color-adjust: exact; -webkit-print-color-adjust: exact;
+      overflow: hidden;
+    }
+    #print-pages > .docx-page:last-child { break-after: auto; }
+  }
+</style>
+<header>
+  <label>Open local DOCX <input id="file" type="file" accept=".docx"></label>
+  <button id="sample" type="button">Open sample</button>
+  <button id="export" type="button" disabled>Download DOCX copy</button>
+  <button id="print" type="button" disabled>Print document</button>
+  <button id="original" type="button" disabled>Download original</button>
+  <output id="status" role="status">Choose a DOCX.</output>
+</header>
+<div id="editor"></div>
+<div id="print-pages" class="docx-editor docx-pages"></div>
+<script type="module" src="/main.jsx"></script>
+</html>

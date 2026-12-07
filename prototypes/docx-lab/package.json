@@ -1,0 +1,23 @@
+{
+  "name": "zeroword-docx-lab",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "test": "node smoke.mjs"
+  },
+  "dependencies": {
+    "@docx-editor.dev/core": "2.43.0",
+    "@docx-editor.dev/react": "2.43.0",
+    "dexie": "4.4.7",
+    "fflate": "0.8.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2",
+    "vite": "8.4.1"
+  }
+}
