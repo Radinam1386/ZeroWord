@@ -1,0 +1,26 @@
+# PDF and printing qualification
+
+**FAIL for public MVP release.** PDF output is required. The experimental browser-print surface can print selectable text from the rendered pages without a service, but its sheet breaks are incorrect on installed Chrome and Safari. OpenDoc's local PDF is a credible alternative to compare, but its Persian text extraction failed.
+
+## Browser outputs
+
+| Route and document | Document pages | Output | Observed result |
+| --- | ---: | --- | --- |
+| Installed Chrome 158 print pipeline, mixed handover | 3 | 4 A4 pages, 594.96 × 841.92 pt | Required body text, image and table are visible. The final footer moved onto a fourth sheet. |
+| Installed Chrome, multi-page register | 6 | 7 A4 pages, 594.96 × 841.92 pt | RTL table, caption and numbered footer appear, with footer/body split across sheet boundaries. |
+| Installed Chrome, landscape English Letter | 2 | 3 pages, 792 × 612 pt | Orientation and sheet geometry match. The third page is blank. |
+| Installed Safari 18.5 native Print → Save as PDF | 3 | 4 A4 pages, 595 × 842 pt | Browser page headers/footers were disabled and print backgrounds enabled. The last sheet contains the document's final footer without body text. |
+| OpenDoc browser-side WASM PDF, mixed handover | 3 | 3 A4 pages, 595.3 × 841.90 pt | The rendered Persian glyphs appear as boxes. Extracted Persian text on pages 1–3 yielded 625, 1000 and 61 NULs respectively, with no Persian letters. English and page numbers remained readable. The tested OpenDoc mirror did not have a qualified custom Persian PDF font configuration. |
+| LibreOffice Writer independent conversion | 3 handover, 5 register, 2 Letter | Corresponding counts and A4/Letter sizes | Useful independent comparison and a local native conversion candidate. Browser layout and rendering need separate qualification. |
+
+The initial browser experiment cloned the rendered A4 and Letter boxes into a print-only surface using the DOCX geometry via CSS. The PDFs excluded the application controls. Chrome and Safari produced readable Persian glyphs and exposed Persian text in their PDF text layers. Visual and script checks verified the presence of the handover table, image, running header and page numbers. They also exposed footer placement and pagination failures, plus extraction that does not establish semantic bidi reading order. Chromium tags were present on the test files and do not resolve those defects. Safari's output was untagged. [CSS print media](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Media_queries/Printing), [CSS page sizes](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/%40page/size).
+
+A 1 pt page-edge allowance did not correct pagination. A separate contained-sheet wrapper reduced reliability further. Chrome produced 5, 11 and 3 sheets respectively with useful text missing from the later pages. The prototype retains the simpler pre-wrapper path for reproducibility. The lab rejects print when it cannot materialize the complete editable page set. This blocked path is not a production feature.
+
+## Alternatives
+
+1. **Open local PDF rendering from semantic layout.** EigenPal’s open core exposes export sessions and semantic layout. Its reference print integration consumes PDF bytes from a configured handler, and the vendor’s PDF package is proprietary. Qualify an independently implemented open renderer if it can consume fonts, text ranges and geometry without recreating the editor. Check font embedding and Unicode mappings, then test selectable Persian text and logical order in more than one reader. [EigenPal print integration](https://www.docx-editor.dev/docs/2.x/export/printing), [EigenPal core export surface](https://github.com/eigenpal/docx-editor/blob/a3be68083166340ee50fbfe9718b838835cc013a/packages/core/src/export/index.ts).
+2. **LibreOffice conversion as a comparator and future desktop option.** Headless Writer already produced PDFs locally from the lab fixtures. A native converter could remain offline on a packaged desktop edition. A browser MVP would need a separate, proven WASM/local or semantic export path. Evaluate ZetaOffice's browser deployment footprint and font/reading-order fidelity before promising it. [LibreOffice CLI](https://help.libreoffice.org/latest/en-US/text/shared/guide/start_parameters.html), [ZetaJS](https://github.com/allotropia/zetajs).
+3. **OpenDoc PDF as a fallback experiment.** It supplies a real local PDF without invoking the browser print layout. Require successful Persian character mapping, selection and copy order, plus page count, clipping, headers, footers, table geometry and fonts across the qualification fixtures before reconsidering it. [OpenDoc source](https://github.com/CasualOffice/opendoc/tree/106345bc5d5f2ac370d2ad4eafa360400911b759).
+
+Release acceptance requires correct sheet size within 1 mm, matching document page count and anchors, no UI or blank spill sheets, all running furniture and page fields on the intended page, visible tables/images, and verified Persian glyphs and selectable logical text. Results are incomplete for multi-section printing and for Firefox’s native print workflow. The [PDF inspection script](../../prototypes/docx-lab/inspect_pdf.py) reports geometry, text-layer signals and UI leakage separately from visual review.

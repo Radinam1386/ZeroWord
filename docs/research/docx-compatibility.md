@@ -1,0 +1,35 @@
+# DOCX compatibility boundary
+
+The owner approved common business, personal and academic documents as the first release target. Define the editable set by validated document features. Keep the original file byte-for-byte, surface uncertainty, and block edited export if the input falls outside that set.
+
+| Document | Data and operations | Observed result |
+| --- | --- | --- |
+| Bilingual metering handover, A4 | Persian/English mixed runs, table, PNG/caption, header/footer, PAGE field, explicit break | Patched browser save/reopen, exact logical text after the intended edit, and structural comparison passed in Chrome, Firefox and WebKit. Three pages in both browser layout and LibreOffice. |
+| Persian academic report, A4 | Persian list, mixed heading, dates, decimals/percentages, ZWNJ and indented paragraphs | Patched browser save/reopen and independent XML checks passed on all three engines. One page in browser and LibreOffice. |
+| Equipment register, A4 | Multi-page RTL table with repeated header, 46 rows, image and caption | Patched browser save/reopen and table/header structure checks passed. Browser layout made six pages, LibreOffice five. Different page starts are a material fidelity limitation. |
+| English commissioning memorandum, landscape Letter | List, styling, external hyperlink target, forced page break and running page number | Patched browser save/reopen and independent structure checks passed. Two pages in browser and LibreOffice. |
+| California DOR public meeting minutes, Letter | Published business-style document and SharePoint/custom XML parts | First exploration could edit it. The qualification policy put it in read-only and provided a byte-identical download of the original. [Published document](https://dor.ca.gov/Home/AHM_Toolkit). |
+| Restricted review sample | Existing tracked insertion and TOC field, detection before editing | Read-only with explicit reason in all three automated engines. Edited export disabled. Original download matched the supplied bytes. |
+| 10, 50 and 100 record bundles | Long mixed text with known explicit page starts and active edits | See [benchmark results](performance-benchmarks.md). The separate continuous-flow test distinguishes live repagination from preserved authored breaks. |
+
+Desktop Microsoft Word was unavailable on the reference host. LibreOffice serves as an independent comparison renderer. Browser and LibreOffice page counts and changed layout anchors do not establish fidelity in Word.
+
+## MVP feature matrix
+
+| Feature group | Intended MVP scope | Evidence and status |
+| --- | --- | --- |
+| Local file open and Save Copy | DOCX, preserved original, downloadable edited copy | **PARTIAL.** Four accepted fixtures passed all tested automated engines, with installed Safari smoke evidence. Cross-OS/minimum-version and corpus breadth remain open. |
+| Page geometry, margins, orientation, automatic flow | A4 and Letter, portrait/landscape, normal margins, page numbering | **PARTIAL.** Live overflow, authored breaks, A4/Letter/landscape dimensions and stored setup passed. Multi-page register differed from the comparator by one page. Interactive margin/orientation change is unverified. |
+| Text formatting, style headings and custom fonts | Basic emphasis, paragraph styles, directions and active fonts | **PARTIAL.** Existing named styles, direction metadata and the local Vazirmatn face passed the tested round-trips. Font substitution surfaced Calibri as unavailable. Full formatting edits and arbitrary font compatibility remain outside the tests. |
+| Tables, inline images and captions | Common cell and row geometry, repeated headers, selectable text, preserved image bytes | **PARTIAL.** Tested table sizes, bidi flag, repeating header and image bytes passed. Page boundaries and deeper table editing need more tests. |
+| Lists and hyperlinks | Basic numbering and external HTTPS links | **PARTIAL.** Structure and link targets survived sample edits. Editable numbering variants and click behavior are unverified. The lab records an external hyperlink without fetching it in normal editing. |
+| Headers, footers, and page numbers | Simple single-section running text, PAGE and simple total-page fields | **PARTIAL.** Tested headers, footers and page fields survived DOCX export. Browser printing sometimes puts the final footer on an extra sheet. Complex section variants remain outside the editable requirement. |
+| Persian, ZWNJ, script mixing, find/replace, undo/redo | Common Persian editing behaviors as a release requirement | **FAIL** as a production gate. The source patch fixed observed same-run direction loss. Firefox partial input and installed Safari AX selection remain open. [RTL validation](rtl-validation.md). |
+| Tracked changes, macros, advanced fields, complex sections, embeds and unknown metadata | Intentional read-only/warning or external original workflow | **PARTIAL.** The tested tracked insertion/TOC and actual custom XML file safely fell into read-only. General detection, unknown namespaces, uncommon producers and every field syntax remain unverified. |
+| Browser PDF | Required output with intended layout and readable Persian text | **FAIL** on current print candidates. See [PDF validation](pdf-validation.md). |
+
+## Safe handling
+
+The lab inspects the package and supported field/feature patterns before constructing the editor. It admits the empty default bibliography metadata observed in common Word-derived files. It refuses to open a live preview when a non-hyperlink external resource relationship would compromise local handling. Advanced features found by preflight disable edited export and expose the unmodified original. This detector intentionally rejects some files that the engine may be able to preserve. Its accepted subset and the independence of all content-preservation checks should grow together.
+
+The comparator parses XML and ZIP separately from the editor, checks intended body edits, part paths, header/footer and PAGE field text, section attributes, list/heading styles, RTL flags, repeat-header rows, external link targets and image hashes. An unchanged part name does not prove semantic preservation. Compare advanced OOXML and representative page anchors with installed Word before broadening support. [ECMA-376](https://ecma-international.org/publications-and-standards/standards/ecma-376/), [EigenPal feature matrix](https://www.docx-editor.dev/docs/2.x/docx-fidelity).
