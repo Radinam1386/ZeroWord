@@ -2,6 +2,8 @@
 
 The project owner approved the web architecture during the Phase 0 review. The editor remains a separate production decision. See the [final qualification](research/phase-0-final-review.md) and [implementation gates](roadmap.md).
 
+Phase 2 implements the static application shell, engine-independent library and offline storage foundation. The document route provides file metadata and access to immutable originals. See the [application foundation](engineering/application-foundation.md), [storage model](engineering/storage-model.md) and [Phase 2 gate review](engineering/phase-2-review.md).
+
 ## Approved web stack
 
 Use React, strict TypeScript and Vite with a statically deployed, locally running document path. Use CSS variables and logical properties, and adopt Radix and Lucide selectively. Persist locally through Dexie and IndexedDB and install the app shell through a Service Worker. Keep workspace checkpoints, document exports and explicit backups available without an account or a backend. Preserve MIT for ZeroWord code and comply with the licenses of independently distributed dependencies and assets. Django and PostgreSQL are options only if a future opt-in online feature requires them.

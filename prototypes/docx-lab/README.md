@@ -112,3 +112,44 @@ Set `ZEROWORD_OPENDOC_BENCH=1` for the one-trial long-document fallback procedur
 The expected result includes reported failures. The source-built EigenPal probe still reproduces Firefox partial input and injected paste failures. Independent OpenDoc XML checks flag changed run direction and package contents. Safari print can be exercised using `npx vite preview --host 127.0.0.1` and **Print document** → **PDF** in installed Safari. Chromium's test command uses its local print pipeline and writes the generated PDF to the lab results folder.
 
 The eligibility check handles the demonstrated synthetic inputs plus the published file. It is an experiment for preserving original bytes and refusing unsupported edits. The print surface, workspace schema, autosave timer, fault injection and backups are qualification fixtures, independent of production app design. [Pinned OpenDoc source](https://github.com/CasualOffice/opendoc/tree/106345bc5d5f2ac370d2ad4eafa360400911b759).
+
+## Phase 3 candidate and print regression
+
+Run from `prototypes/docx-lab`. Use the original, reproducible bilingual handover in `public/fixtures/` and generate the additional Persian academic, equipment register, Letter memo, unsupported, and benchmark files with `make_qualification_corpus.py`. The patched Core and the React adapter stay pinned at 2.43.0. A clean lab dependency install supplies the package entry points and the platform-specific Vite binding.
+
+```sh
+lab_dir="$(pwd)"
+python3 make_qualification_corpus.py
+npm ci --ignore-scripts
+npx playwright install firefox webkit
+upstream_dir="$(mktemp -d)/eigenpal"
+git clone --branch v2.43.0 --depth 1 https://github.com/eigenpal/docx-editor.git "$upstream_dir"
+cd "$upstream_dir"
+test "$(git rev-parse HEAD)" = a3be68083166340ee50fbfe9718b838835cc013a
+git apply "$lab_dir/eigenpal-rtl-replacement.patch"
+bun install --ignore-scripts --frozen-lockfile
+bun run --filter '@docx-editor.dev/i18n' build
+bun run --filter '@docx-editor.dev/core' build
+cd "$lab_dir"
+ZEROWORD_EIGEN_BUILD="$upstream_dir/packages/core/dist" npm run build -- --outDir results/phase3-before
+ZEROWORD_PHASE3_BASELINE=1 ZEROWORD_DIST=results/phase3-before ZEROWORD_RESULTS=results/phase3-baseline node phase3-regression.mjs firefox
+# The baseline test above fails on the partial edit.
+git -C "$upstream_dir" apply "$lab_dir/eigenpal-composition-fragment.patch"
+cd "$upstream_dir"
+bun run --filter '@docx-editor.dev/core' build
+cd "$lab_dir"
+ZEROWORD_EIGEN_BUILD="$upstream_dir/packages/core/dist" npm run build -- --outDir results/phase3-dist
+export ZEROWORD_DIST=results/phase3-dist
+ZEROWORD_RESULTS=results/phase3-regression node phase3-regression.mjs
+python3 verify_qualification.py --phase3-edits results/phase3-regression
+ZEROWORD_RTL_RESULTS=results/phase3-rtl node probe-rtl.mjs chrome firefox webkit
+ZEROWORD_RESULTS=results/phase3-corpus node qualify.mjs corpus chrome firefox webkit
+python3 verify_qualification.py results/phase3-corpus
+ZEROWORD_RESULTS=results/phase3-storage node qualify.mjs storage chrome firefox webkit
+ZEROWORD_PRINT_MODE=baseline ZEROWORD_RESULTS=results/phase3-pdf-before node qualify.mjs pdf chrome
+ZEROWORD_RESULTS=results/phase3-pdf node qualify.mjs pdf chrome
+python3 inspect_pdf.py --phase3-sheets results/phase3-pdf/chrome-*.pdf
+ZEROWORD_RESULTS=results/phase3-performance node qualify.mjs benchmark chrome
+```
+
+The clipboard injection checks in `qualify.mjs corpus` still report failures in Firefox and return a nonzero status. The independent package comparator can run on the exported files. Use `npx vite preview --outDir results/phase3-dist --host 127.0.0.1 --port 4188` and open `http://127.0.0.1:4188/preview.html` for editing. For native print, open `/` on that origin, open the sample, choose **Print document**, then save to PDF. Use `/?print=baseline` to compare the original print rules. The sheet checker covers geometry and content presence. Read the text in a PDF reader and inspect it with both pypdf and Poppler for the separate extraction gate. [Phase 3 findings](../../docs/engineering/phase-3-review.md), [native verification steps](../../docs/research/rtl-validation.md#phase-3-manual-verification).

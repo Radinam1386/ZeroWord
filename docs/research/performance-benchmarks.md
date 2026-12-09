@@ -1,5 +1,27 @@
 # Performance benchmarks
 
+## Phase 3 measurements
+
+Chrome 158 on macOS 15.5 arm64, three fresh browser contexts per size. Each run used the source-built EigenPal 2.43.0 candidate and generated 10-, 50-, or 100-page bilingual corpus documents. These are medians in milliseconds. The benchmark reports the first usable edit after the actual edit and two animation frames. The 100-page fixture initially reports four pages while pagination completes in the background. The full-count measurement records the first observed expected page count.
+
+| Pages | Ready | Full page count | First usable edit from open | First keystroke | Later keystrokes | Selection command | DOCX export | IndexedDB commit |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 341 | 346 | 406 | 40.1 | 31.1 | 0.4 | 48.0 | 1.1 |
+| 50 | 439 | 462 | 644 | 40.2 | 31.2 | 0.4 | 60.8 | 1.1 |
+| 100 | 508 | 643 | 928 | 356.9 | 31.2 | 0.5 | 68.8 | 1.9 |
+
+The typing measurement includes two animation frames after the editor's painted content changes. Selection is a synchronous engine command to place a caret near the beginning. It does not measure pointer hit testing or selection across pages. IndexedDB commit timing is the lab checkpoint after serialization, excluding a debounce interval and later backup writes. Export size was 40,387, 50,069 and 62,223 bytes. The 100-page first input was 355–373 ms across all trials.
+
+| Pages | Browser process RSS before open | RSS after open | RSS after editing and save | Added RSS after save |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 953 MiB | 1,057 MiB | 1,087 MiB | 133 MiB |
+| 50 | 962 MiB | 1,107 MiB | 1,228 MiB | 266 MiB |
+| 100 | 967 MiB | 1,137 MiB | 1,340 MiB | 374 MiB |
+
+RSS sums Chrome process-tree readings from `ps`; shared pages may be counted in multiple processes and later trials reused the browser process. It is a host-level comparison, not an editor heap measurement or a mobile/system requirements claim. [Raw measurements](../engineering/evidence/phase-3/performance.json), [reproduction harness](../../prototypes/docx-lab/qualify.mjs).
+
+## Earlier measurements
+
 **PARTIAL.** The patched candidate is responsive after pagination in a controlled, text-heavy macOS Chrome workload. At first-edit time, long documents can expose a partial page count and incur an input-latency spike when editing overlaps pagination. The evidence supports a progress/readiness distinction. It does not set a cross-platform performance guarantee.
 
 ## Method

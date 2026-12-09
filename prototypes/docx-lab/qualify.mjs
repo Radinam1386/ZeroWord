@@ -370,23 +370,26 @@ async function bench(browser, sampleCount = 3) {
         await ready(page, path);
         const openMs = Date.now() - started;
         const firstPageCount = await page.evaluate(() => window.phaseZero.editor.getTotalPages());
-        const fullyPaginated = await page.waitForFunction(
+        const fullPagination = page.waitForFunction(
           expected => window.phaseZero.editor.getTotalPages() >= expected, count, { timeout: 15_000 },
-        ).then(() => true, () => false);
-        const fullPaginationMs = fullyPaginated ? Date.now() - started : null;
-        const before = await observeLayout(page);
+        ).then(() => Date.now() - started, () => null);
         const openRSS = rssMiB(await protocol.send('SystemInfo.getProcessInfo'));
         const inputs = [];
+        const selectionMs = [];
+        let firstUsableEditMs;
         for (let key = 0; key < 8; key++) {
           const expected = 'گزارش میدانی' + 'x'.repeat(key + 1);
-          await page.evaluate(expected => {
+          selectionMs.push(await page.evaluate(expected => {
             const { editor, focus } = window.phaseZero;
             focus();
             const previous = expected.slice(0, -1);
             const [match] = editor.findMatches(previous);
             if (!match) throw new Error('Typing target was lost.');
             const caret = { blockId: match.blockId, offset: match.start + match.length };
-            editor.exec({ type: 'setSelection', range: { anchor: caret, head: caret } });
+            const began = performance.now();
+            const selected = editor.exec({ type: 'setSelection', range: { anchor: caret, head: caret } });
+            if (!selected.ok) throw new Error('Could not place benchmark caret.');
+            const selectMs = performance.now() - began;
             const surface = document.querySelector('#editor .docx-pages');
             window.inputLag = null;
             surface.addEventListener('beforeinput', () => {
@@ -398,20 +401,32 @@ async function bench(browser, sampleCount = 3) {
               });
               observer.observe(surface, { subtree: true, childList: true, characterData: true });
             }, { capture: true, once: true });
-          }, expected);
+            return selectMs;
+          }, expected));
           await page.keyboard.press('x');
           await page.waitForFunction(() => window.inputLag !== null, undefined, { timeout: 15_000 });
+          if (key === 0) firstUsableEditMs = Date.now() - started;
           inputs.push(await page.evaluate(() => window.inputLag));
         }
+        const fullPaginationMs = await fullPagination;
         const after = await observeLayout(page);
         const save = await page.evaluate(async () => {
+          const lab = window.phaseZero;
+          const storage = await lab.storageModule();
+          const db = storage.workspace('performance-checkpoint');
+          await storage.beginWorkspace(db, 'sample', new Blob([lab.getOriginal()]));
           const started = performance.now();
-          const bytes = await window.phaseZero.save();
-          return { ms: performance.now() - started, size: bytes.byteLength };
+          try {
+            const bytes = await lab.save();
+            const ms = performance.now() - started;
+            await storage.checkpoint(db, 'sample', 0, new Blob([bytes]));
+            return { ms, commitMs: performance.now() - started - ms, size: bytes.byteLength };
+          } finally { db.close(); }
         });
         const endRSS = rssMiB(await protocol.send('SystemInfo.getProcessInfo'));
-        rows.push({ count, trial, firstPageCount, pageCount: before.totalPages, after: after.totalPages,
-          openMs, fullPaginationMs, inputs, exportMs: save.ms, bytes: save.size, initialRSS, openRSS, endRSS });
+        rows.push({ count, trial, firstPageCount, after: after.totalPages,
+          openMs, fullPaginationMs, firstUsableEditMs, selectionMs, inputs, exportMs: save.ms,
+          checkpointMs: save.commitMs, bytes: save.size, initialRSS, openRSS, endRSS });
         console.log('benchmark', JSON.stringify(rows.at(-1)));
         await writeFile(resolve(output, 'performance.json'), JSON.stringify(rows, null, 2) + '\n');
       } finally { await context.close(); }
@@ -440,6 +455,9 @@ try {
       else if (requested === 'storage') result.storage = await storageSuite(page, context);
       else if (requested === 'benchmark') result.bench = await bench(browser);
       else if (requested === 'pdf') {
+        if (process.env.ZEROWORD_PRINT_MODE === 'baseline') {
+          await page.goto(server.url + '/?print=baseline');
+        }
         result.pdf = {};
         for (const fixtureName of ['handover', 'register', 'letter']) {
           try {

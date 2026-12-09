@@ -1,0 +1,86 @@
+{
+  "chrome": {
+    "version": "158.0.8127.108",
+    "edits": [
+      {
+        "before": "سرویس",
+        "after": "بازگشت به بهره‌برداری",
+        "undoRedo": true,
+        "reopened": true,
+        "originalByteExact": true
+      },
+      {
+        "before": "بازگشت",
+        "after": "آغاز مجدد به سرویس",
+        "undoRedo": true,
+        "reopened": true,
+        "originalByteExact": true
+      }
+    ],
+    "errors": [],
+    "preview": {
+      "formattingUndoRedo": [
+        "Bold",
+        "Italic",
+        "Underline"
+      ],
+      "pageCount": 3
+    }
+  },
+  "firefox": {
+    "version": "159.0",
+    "edits": [
+      {
+        "before": "سرویس",
+        "after": "بازگشت به بهره‌برداری",
+        "undoRedo": true,
+        "reopened": true,
+        "originalByteExact": true
+      },
+      {
+        "before": "بازگشت",
+        "after": "آغاز مجدد به سرویس",
+        "undoRedo": true,
+        "reopened": true,
+        "originalByteExact": true
+      }
+    ],
+    "errors": [],
+    "preview": {
+      "formattingUndoRedo": [
+        "Bold",
+        "Italic",
+        "Underline"
+      ],
+      "pageCount": 3
+    }
+  },
+  "webkit": {
+    "version": "27.2",
+    "edits": [
+      {
+        "before": "سرویس",
+        "after": "بازگشت به بهره‌برداری",
+        "undoRedo": true,
+        "reopened": true,
+        "originalByteExact": true
+      },
+      {
+        "before": "بازگشت",
+        "after": "آغاز مجدد به سرویس",
+        "undoRedo": true,
+        "reopened": true,
+        "originalByteExact": true
+      }
+    ],
+    "errors": [],
+    "preview": {
+      "formattingUndoRedo": [
+        "Bold",
+        "Italic",
+        "Underline"
+      ],
+      "pageCount": 3
+    }
+  }
+}

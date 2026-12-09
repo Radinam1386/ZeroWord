@@ -1,0 +1,35 @@
+{
+  "name": "zeroword",
+  "version": "0.2.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && vite build && node scripts/build-offline.mjs",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node tests/foundation.mjs",
+    "lint": "npm run typecheck && node --check scripts/offline-worker.js && node --check tests/foundation.mjs",
+    "notices": "node scripts/notices.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "5.2.8",
+    "@fontsource-variable/newsreader": "5.2.10",
+    "@radix-ui/react-dialog": "1.1.15",
+    "@radix-ui/react-dropdown-menu": "2.1.16",
+    "dexie": "4.4.7",
+    "fflate": "0.8.4",
+    "lucide-react": "0.577.0",
+    "react": "19.2.4",
+    "react-dom": "19.2.4"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "axe-core": "4.11.1",
+    "playwright": "1.65.2",
+    "typescript": "5.9.3",
+    "vite": "7.3.2"
+  }
+}

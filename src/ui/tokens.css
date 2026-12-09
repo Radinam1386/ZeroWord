@@ -1,0 +1,83 @@
+@font-face {
+  font-family: Vazirmatn;
+  src: url('/fonts/Vazirmatn-Regular.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --font-ui: 'DM Sans Variable', system-ui, sans-serif;
+  --font-display: 'Newsreader Variable', Georgia, serif;
+  --font-persian: Vazirmatn, system-ui, sans-serif;
+  --step-1: 4px;
+  --step-2: 8px;
+  --step-3: 12px;
+  --step-4: 16px;
+  --step-5: 20px;
+  --step-6: 24px;
+  --step-8: 32px;
+  --r-control: 7px;
+  --r-container: 12px;
+  --r-window: 16px;
+  --control: 34px;
+  --icon: 17px;
+  --fast: 120ms;
+  --enter: 165ms;
+  --ease: cubic-bezier(.2,.7,.25,1);
+  /* Obsidian foundation. The two values follow the active color scheme. */
+  --base: light-dark(#f4f4f5, #141416);
+  --surface: light-dark(#ffffff, #1d1d21);
+  --pane: light-dark(#ebebee, #26262b);
+  --accent: light-dark(#303036, #bdbdcb);
+  --accent-wash: light-dark(#e7e7ea, #26262b);
+  --ink: light-dark(#18181b, #dbdbe4);
+  --line: light-dark(#dadae0, #34343c);
+
+  /* Chrome, interaction states and feedback. */
+  --muted: light-dark(#51515c, #adadba);
+  --faint: light-dark(#60606c, #a2a2b1);
+  --raised: light-dark(#ffffff, #2b2b32);
+  --canvas: light-dark(#e2e2e7, #18181c);
+  --hover: light-dark(#e0e0e6, #303037);
+  --pressed: light-dark(#d8d8e0, #393941);
+  --line-strong: light-dark(#b6b6c1, #4a4a55);
+  --control-line: light-dark(#858591, #747482);
+  --selected-control: light-dark(#ffffff, #313139);
+  --state-edge: light-dark(#727281, #9a9aaa);
+  --accent-ink: var(--accent);
+  --on-accent: light-dark(#ffffff, #232329);
+  --accent-hover: light-dark(#414148, #d0d0dc);
+  --accent-pressed: light-dark(#232329, #acacbc);
+  --focus-ring: light-dark(#4e4e5e, #d0d0e0);
+  --disabled-ink: light-dark(#696975, #9b9ba8);
+  --disabled-fill: light-dark(#ececf0, #303037);
+  --text-selection: light-dark(#d9d9e3, #474753);
+  --scrollbar-thumb: light-dark(#7d7d8a, #9191a1);
+  --scrim: light-dark(#18181b66, #0d0d10a8);
+  --success: light-dark(#226448, #91d4b0);
+  --warning: light-dark(#80521a, #eac28a);
+  --danger: light-dark(#a02e37, #f3a5ab);
+  --info: light-dark(#365b87, #adc9f2);
+  --mark-detail: color-mix(in srgb, var(--on-accent) 78%, var(--accent));
+  --shadow-window: 0 5px 18px light-dark(#18181b0b, #15151a42);
+  --shadow-thumbnail: 0 2px 6px light-dark(#18181b15, #15151a55);
+  --shadow-sheet: 0 2px 6px light-dark(#18181b14, #15151a55), 0 13px 36px light-dark(#18181b15, #15151a60);
+  --shadow-popup: 0 5px 16px light-dark(#18181b1a, #10101450), 0 22px 65px light-dark(#18181b24, #10101473);
+
+}
+
+:root[lang=fa] {
+  --font-ui: var(--font-persian);
+  --font-display: var(--font-persian);
+}
+
+:root[data-theme=dark] { color-scheme: dark; }
+:root[data-theme=system] { color-scheme: light dark; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --fast: 0ms; --enter: 0ms; }
+}
+
+:root[data-motion=reduced] { --fast: 0ms; --enter: 0ms; }

@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { DocxEditor, useOpenFailure } from '@docx-editor.dev/react';
 import { createFontSource } from '@docx-editor.dev/core/editor';
 import { inspectDocx } from './docx-preflight.mjs';
+import { prepareFixedSheets } from './print-sheets.mjs';
+import { connectPreviewControls } from './preview-controls.mjs';
 import '@docx-editor.dev/core/styles/editor.css';
 
 const fileInput = document.querySelector('#file');
@@ -25,6 +27,7 @@ let changeCount = 0;
 let loadingFonts;
 let originalBytes;
 let compatibility;
+let disconnectControls = () => {};
 const fontErrors = [];
 
 function showStatus(state, message) {
@@ -60,6 +63,8 @@ async function localFonts() {
 async function openDocument(readBytes, fileName) {
   const id = ++generation;
   const started = performance.now();
+  disconnectControls();
+  disconnectControls = () => {};
   name = fileName.replace(/\.docx$/i, '');
   editor = null;
   handle = null;
@@ -103,6 +108,7 @@ async function openDocument(readBytes, fileName) {
             showStatus('ready', 'DOCX ready.');
             exportButton.disabled = false;
             printButton.disabled = false;
+            disconnectControls = connectPreviewControls(readyEditor, () => handle?.focus(), showStatus);
           } else {
             showStatus('readonly', 'Read-only. ' + compatibility.reasons.join(' '));
           }
@@ -152,6 +158,7 @@ exportButton.addEventListener('click', async () => {
   try {
     const bytes = await handle.save();
     if (!bytes?.byteLength) throw new Error('Empty DOCX export.');
+    if (!inspectDocx(bytes).editable) throw new Error('Export failed compatibility checks.');
     download(bytes, name + '-edited.docx');
     showStatus('ready', 'DOCX download requested.');
   } catch (error) {
@@ -174,6 +181,12 @@ async function preparePrint() {
   }
   const width = pageSetup.pageWidthTwips / 20;
   const height = pageSetup.pageHeightTwips / 20;
+  if (new URLSearchParams(location.search).get('print') !== 'baseline') {
+    for (const image of pages.flatMap(page => Array.from(page.querySelectorAll('img')))) {
+      await image.decode();
+    }
+    return prepareFixedSheets(printPages, pageRules, pages, { width, height });
+  }
   pageRules.textContent = `@page { size: ${width}pt ${height}pt; margin: 0; }
     @media print { #print-pages > .docx-page { width: ${width}pt !important; height: ${height}pt !important; } }`;
   printPages.replaceChildren(...pages.map(page => page.cloneNode(true)));

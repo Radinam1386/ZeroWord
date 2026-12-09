@@ -1,2 +1,23 @@
 # ZeroWord
-ZeroWord is a modern, lightweight, and local-first word processor for desktop and web, focused on simplicity, and a clean, ad-free document editing experience.
+
+ZeroWord is a local-first, open-source document workspace. The application foundation manages source DOCX files in English or Persian and runs offline after installation. Document content editing and PDF output remain subject to engine qualification.
+
+## Development
+
+Requires Node.js 24 and npm.
+
+```sh
+npm ci
+npm run dev
+```
+
+For offline testing, run `npm run build` then `npm run preview`. Open the loopback address shown by Vite. ZeroWord stores files in the browser profile for that origin. Use **Settings → Download workspace backup** for a portable copy.
+
+- [Phase 2 review and screenshots](docs/engineering/phase-2-review.md)
+- [Application structure](docs/engineering/application-foundation.md)
+- [Storage and backups](docs/engineering/storage-model.md)
+- [Tests and CI](docs/engineering/testing-strategy.md)
+- [Obsidian design system](docs/design/design-system.md)
+- [Editor qualification](docs/research/phase-0-final-review.md) and [isolated lab](prototypes/docx-lab/README.md)
+
+[MIT license](LICENSE) · [Third-party notices](public/notices.txt)

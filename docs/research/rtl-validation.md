@@ -1,5 +1,29 @@
 # Persian and bidirectional editing
 
+## Phase 3 RTL results
+
+| Path | Result | Observation |
+| --- | --- | --- |
+| Chrome 158, Firefox 159 and WebKit 27.2, automated partial edit | **PASS** | Replacing only `سرویس` or `بازگشت` preserves the rest of the heading. One Undo restores it and one Redo returns the edit. The saved copy reopens and the source bytes are unchanged. |
+| Independent DOCX round-trip | **PASS** for the exercised edits | Combined logical RTL run text, paragraph bidi flags, table direction and the unchanged text containing Persian/Latin digits, punctuation and ZWNJ matched expectations in the independent package checks. |
+| Firefox injected clipboard | **FAIL** in the harness | The direct text-paste probe makes no change. The corpus clipboard-data probe sees an empty string for English and Persian. Native clipboard remains **UNVERIFIED**. |
+| Installed Safari 18.5, Persian pointer and native paste | **PASS** for sampled ranges | Drag selected the whole heading and then only `سرویس`. Pasting `بهره‌برداری` produced exactly `بازگشت به بهره‌برداری` with the next paragraph intact. Undo restored the heading. |
+| Installed Safari 18.5, keyboard and copy/paste | **PASS** for sampled ranges | Two Shift–Right presses from the visual left edge selected `یس`. Copying the full heading and pasting over the last word produced `بازگشت به بازگشت به سرویس`. Undo restored it. |
+| Installed Safari 18.5, mixed direction | **PASS** for sampled pointer range | Pointer drag across Persian and English runs selected `گیت‌وی اصلی با شناسه GW-42 (West Wing) هر پنج دقیقه` with intact punctuation and ZWNJ. Cross-line or separate character-style boundaries remain unverified. |
+| Installed Safari 18.5, Accessibility | **FAIL** | Requested `بازگشت به سرویس`. Selected `زگشت به سرویس` followed by a newline and `ب` from the next paragraph before any edit. No edit was applied to that range. The test used Accessibility selection and did not run VoiceOver. |
+| Physical trackpad, VoiceOver, native Persian Firefox input | **UNVERIFIED** | The Safari drag used the native pointer API. The installed Firefox control session did not complete. Direct Unicode insertion and clipboard transfer do not cover the macOS input source. |
+
+[Focused regression evidence](../engineering/evidence/phase-3/editor-regression.json), [OOXML standard, Part 1](https://ecma-international.org/publications-and-standards/standards/ecma-376/).
+
+### Phase 3 manual verification
+
+1. Run the patched lab build from its README and open the sample in installed Firefox. Switch macOS to a Persian input source. In the heading on page 2, drag over just `سرویس` and type a replacement using the input source, with and without a ZWNJ. Repeat on `بازگشت` and with a reversed drag. If the source commits one key at a time, record that event path alongside the automated composition case. Check the full heading and the following paragraph, then Undo, Redo, Download DOCX copy and reopen. Cancel an active composition where the input source supports cancellation and check that the old heading remains complete.
+2. In Firefox, select the mixed phrase on page 1. Use Command–C and Command–V to paste into the same document, then compare the whole logical phrase including parentheses and ZWNJ. Verify cut, Undo and copy download. Record whether the system clipboard holds the exact text and whether only the selected range changed.
+3. In installed Safari, repeat the page 2 drag with a physical trackpad. Select from Persian through `GW-42 (West Wing)` on page 1 from both ends and extend with Shift–Left/Right. Apply Bold to the English substring, then extend a selection from the Persian substring across that boundary. Compare clipboard contents before editing. Replace and export a copy only when the selected text is exact.
+4. With VoiceOver on in installed Safari, interact with **Document content**, navigate to the same heading, select it and read the selected text back. Compare both ends to the expected range and verify the following paragraph stays outside it. If the selection is correct, repeat with the mixed phrase and one copy, replacement and Undo. If the endpoints differ, record the selected text and stop before applying a replacement.
+
+## Historical Phase 0 matrix
+
 The qualification exercised a Persian academic report, a bilingual operations handover and a Persian equipment register with a right-to-left table. The documents contain mixed headings, Persian and ASCII digits, punctuation, ZWNJ, a numbered Persian list, dissimilar font runs, and LTR identifiers in RTL paragraphs.
 
 | Editing path | Baseline EigenPal 2.43.0 | Source-built candidate | Scope |

@@ -1,0 +1,88 @@
+diff --git a/packages/core/src/editor/surface-selection-sync.ts b/packages/core/src/editor/surface-selection-sync.ts
+index 9de464b..cc5b66a 100644
+--- a/packages/core/src/editor/surface-selection-sync.ts
++++ b/packages/core/src/editor/surface-selection-sync.ts
+@@ -138,6 +138,11 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
+   let composingDropped = false;
+   /** The paragraph the composition started in, so the right one is reconciled. */
+   let composingParagraph: string | null = null;
++  let composingRangeFragment: {
++    parent: HTMLElement;
++    selection: SemanticSelection;
++    revision: number;
++  } | null = null;
+   // The story the composition started in, as a key: a note that another participant removes
+   // closes under the composition, and its text then has nowhere to go.
+   let composingStory: string | null = null;
+@@ -685,6 +690,25 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
+         ? []
+         : snapshotPaintedSpans(pagesLayer, composingParagraph);
+       composingBase = composingAcrossParagraphs ? null : baseOf(composingParagraph);
++      composingRangeFragment = null;
++      if (!collapsed && !carried && !composingAcrossParagraphs) {
++        const domSelection = hostDocument().getSelection();
++        const node = domSelection?.anchorNode;
++        const element = node?.nodeType === 1 ? (node as Element) : node?.parentElement;
++        const fragment = element?.closest<HTMLElement>('.docx-paragraph-fragment');
++        if (
++          fragment?.dataset.paragraphId === composingParagraph &&
++          fragment.parentElement?.classList.contains('docx-page-content') &&
++          fragment.contains(domSelection?.focusNode ?? null) &&
++          pagesLayer.contains(fragment)
++        ) {
++          composingRangeFragment = {
++            parent: fragment.parentElement,
++            selection,
++            revision: packageRevision(),
++          };
++        }
++      }
+       composingWritten = false;
+       preview.track();
+     },
+@@ -695,6 +719,8 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
+       deps.holdPaint?.(false);
+       const paragraphId = composingParagraph ?? deps.selection().head.paragraphId;
+       composingParagraph = null;
++      const rangeFragment = composingRangeFragment;
++      composingRangeFragment = null;
+       const owner = composingOwner;
+       composingOwner = null;
+       const acrossParagraphs = composingAcrossParagraphs;
+@@ -719,7 +745,22 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
+         composingDropped || (startedIn !== null && startedIn !== JSON.stringify(scope));
+       composingDropped = false;
+ 
+-      if (!dropped && acrossParagraphs) {
++      // Firefox may move the committed text out of the painted paragraph into an unbound
++      // text node directly under the page. Paragraph readback cannot see that text.
++      const anchor = rangeFragment && hostDocument().getSelection()?.anchorNode;
++      const escapedFragment =
++        rangeFragment !== null && anchor?.nodeType === 3 &&
++        anchor.parentElement === rangeFragment.parent;
++      const text = event?.data ?? '';
++      const canReplaceEscapedRange =
++        escapedFragment &&
++        text.length > 0 &&
++        anchor.textContent === text &&
++        !/[\r\n]/.test(text) &&
++        rangeFragment.revision === packageRevision() &&
++        selectionsEqual(rangeFragment.selection, deps.selection());
++
++      if (!dropped && (acrossParagraphs || canReplaceEscapedRange)) {
+         // THE EVENT CARRIES THE ANSWER, so the painted DOM never has to be asked. `data` on
+         // `compositionend` is the finished composed string, which is the one thing a
+         // two-paragraph readback would have had to recover from a page the browser rewrote
+@@ -729,11 +770,10 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
+         // means, and it goes through the very same call — one transaction inside the
+         // composition's own history entry, so it is ONE undo step, with attribution,
+         // protection and refusals all applying as they do to typed text.
+-        const text = event?.data ?? '';
+         landComposed();
+         session.beginComposition(scope);
+         if (text.length > 0) deps.replaceSelectionWith?.(text);
+-      } else if (!dropped) {
++      } else if (!dropped && !escapedFragment) {
+         // The composed text is in the DOM and nowhere else. Read it back, diff it against
+         // what the model holds for that paragraph, and commit the difference — the only
+         // route by which an IME edit can reach the tree, since it could not be intercepted.

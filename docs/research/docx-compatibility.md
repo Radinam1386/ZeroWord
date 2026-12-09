@@ -1,5 +1,13 @@
 # DOCX compatibility boundary
 
+## Phase 3 round-trips
+
+Chrome 158, Playwright Firefox 159, and Playwright WebKit 27.2 each opened, edited, saved and reopened the bilingual handover, Persian academic report, Persian equipment register, and landscape Letter business memo. The independent XML checks passed for 12 corpus copies and 6 focused partial-heading copies. They compare package paths, body paragraphs, paragraph and run direction, page setup and breaks, header/footer text and PAGE fields, table dimensions and media hashes. The corpus pass also checks heading/list styles, numbering, repeated table headers and hyperlink targets. A byte comparison confirmed the original for both targeted edits in each browser. [Independent comparator](../../prototypes/docx-lab/verify_qualification.py).
+
+The tracked-change and unsupported-field fixture opened read-only in all three engines. Edited download was unavailable and the original download remained byte-exact. The preview also runs independent package preflight before offering its copy download. LibreOffice and Microsoft Word were unavailable for fresh visual comparison here. The archived Phase 0 rendering is the independent geometry comparator. The six-page browser register versus five pages there is still a layout discrepancy. XML equivalence for these tests does not measure Word rendering or qualify macros, advanced fields, complex sections, or general enterprise templates. [Phase 0 findings](phase-0-final-review.md).
+
+## Earlier corpus evidence
+
 The owner approved common business, personal and academic documents as the first release target. Define the editable set by validated document features. Keep the original file byte-for-byte, surface uncertainty, and block edited export if the input falls outside that set.
 
 | Document | Data and operations | Observed result |

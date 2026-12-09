@@ -1,6 +1,22 @@
 # Editor engine qualification
 
+## Phase 3 decision
+
+EigenPal 2.43.0 qualifies for the isolated copy-only preview. Production editing remains gated by installed Safari Accessibility and the unverified native Firefox Persian-input and clipboard paths. The public PDF gate is independent and remains closed. [Full acceptance matrix](../engineering/phase-3-review.md).
+
+In Firefox 159, Playwright `keyboard.insertText` generated trusted composition events. For the partial heading case, the `compositionend` string was exact, but the browser placed the committed text in an unbound text node directly under `.docx-page-content`. Painted paragraph/line wrappers were still present at the capture phase. The readback could no longer see the committed string at its model location and committed an empty heading. This is a destructive interaction between the observed browser event path and editor reconciliation. An OS input source could take a different event path. [Pinned reconciliation source](https://github.com/eigenpal/docx-editor/blob/a3be68083166340ee50fbfe9718b838835cc013a/packages/core/src/editor/surface-selection-sync.ts#L649-L773).
+
+The second patch remembers a noncollapsed same-paragraph selection whose DOM endpoints were in one body fragment. If composition escapes into a bare text node in that same page content element, it accepts the event text only when the DOM agrees, the model selection and revision are unchanged, and the composition is in the original story. It reuses the engine's typing transaction and existing history grouping. An ambiguous escaped composition repaints from the model instead of applying the destructive readback. Normal composition keeps its original path. Both partial selections preserved their unaffected text, supported direction markup, and one-step Undo and Redo. The original RTL patch remains separate. Cancellation and a concurrent story change need focused manual or component coverage. [Composition patch](../../prototypes/docx-lab/eigenpal-composition-fragment.patch), [regression harness](../../prototypes/docx-lab/phase3-regression.mjs).
+
+Installed Safari 18.5 correctly selected the full heading and its final word via pointer drag. Native paste replaced just that word. Undo and a separate copy/paste of the heading also worked. A mixed-run pointer drag selected the expected Persian/English text. The Accessibility path reproduced the wrong range before an edit. The mechanism behind the AX offset error remains open. [Native and automated evidence](rtl-validation.md).
+
+The Apache-2.0 Core and React adapter retain the pin. The proprietary PDF package is excluded. The focused next candidate is 2.44.0 if upstream work is needed. Run this same regression and the native checks before moving the pin. The release notes do not qualify the browser behaviors. [Pinned license](https://github.com/eigenpal/docx-editor/blob/v2.43.0/LICENSE), [release notes](https://github.com/eigenpal/docx-editor/releases).
+
+## Phase 0 and Phase 2 baseline
+
 **Recommendation.** Keep EigenPal as the first candidate for further qualification. Retain the source patch as an experiment for upstream review. The production gate stays closed. OpenDoc was exercised as a fallback and did not clear the same fidelity and Persian gates.
+
+The [Phase 2 follow-up](../engineering/phase-2-review.md#focused-editor-qualification) reproduced Firefox's partial-composition failure, the patched candidate's Safari accessibility range mismatch, and Chrome PDF spill sheets. The editor decision remains open.
 
 ## What was qualified
 

@@ -1,5 +1,28 @@
 # PDF and printing qualification
 
+## Phase 3 browser print
+
+The baseline printed a full-size DOM page inside a zero-margin CSS page of the same nominal dimensions. A detached footer or blank spill sheet appeared after the last intended sheet. Within the same current Chrome build the baseline and fixed-sheet modes produced the following actual PDF files. The experiment isolates each already laid-out sheet with size/layout containment and explicit page breaks. It scales the cloned sheet uniformly into a box with a 1–2 CSS px rounding allowance on the inline and block edges without changing the declared paper size. The helper rejects a required scale below 99%. This tests a packaging fix for browser fragmentation. It does not change EigenPal's pagination model. [Print implementation](../../prototypes/docx-lab/print-sheets.mjs), [CSS Fragmentation](https://www.w3.org/TR/css-break/).
+
+| Output | Baseline pages | Candidate pages | Candidate page dimensions |
+| --- | --- | --- | --- |
+| Chrome, A4 bilingual handover | 4 | 3 | 594.96 × 841.92 pt |
+| Chrome, A4 Persian register | 7 | 6 | 594.96 × 841.92 pt |
+| Chrome, landscape Letter business memo | 3 | 2 | 792 × 612 pt |
+| Installed Safari 18.5, A4 bilingual handover | 4 in archived run | 3 | 595 × 842 pt |
+
+All 14 candidate sheets contain body text and the expected running header and page number. The output has no app UI or footer-only sheets. The handover image remains on page one and the register diagram remains on page six. Raster inspection showed table continuation, repeated header cells, complete diagram outlines, and visible Persian shaping. No gross clipping was visible on these four outputs. The first-page handover layout and register page count still differ from the archived desktop comparator. Safari Letter and the multi-page register, native Firefox PDF, and wider clip-bound testing remain unverified. [Rasterized pages](../engineering/screenshots/phase-3/pdf-sheets.png), [PDF structural checker](../../prototypes/docx-lab/inspect_pdf.py).
+
+**Reading-order gate failed.** In Chrome, pypdf extracts the opening title as `جلسهصورتتحویل سامانه پایش مصرف آب` and puts the footer before body content, while Poppler's `pdftotext -layout` recovered much of the text visually but displaced a parenthesis around `GW-42 (West Wing)` and emitted some lam-alef words out of logical order. Chrome stores text in nested resources and shows font subsets in Poppler. A font count from the page-level resource dictionary alone is insufficient. Safari's second page included duplicate Persian words in pypdf and one NUL. The displayed document can look correct while search, copying or assistive reading gives different results. The geometry regression therefore leaves PDF as **NO-GO** for public output.
+
+### Alternatives if logical reading order cannot be fixed in browser print
+
+- Keep browser print internal while comparing logical paint order against the PDF structure tree and test selection and extraction with at least two readers. This remains the path with the least integration work.
+- LibreOffice Writer can export a local DOCX to PDF via `--headless --convert-to pdf:writer_pdf_Export`. This is a possible optional desktop companion. The archived comparison showed a different register pagination. It would require platform packaging, font matching and explicit approval of a desktop-only path. [LibreOffice CLI documentation](https://help.libreoffice.org/latest/en-US/text/shared/guide/start_parameters.html).
+- A browser-local PDF renderer driven by the engine's measured pages would need explicit glyph mapping, logical reading order and structure tagging. Preserve the same corpus and release checks before committing to that architecture. OpenDoc's existing WASM fallback already failed Persian glyph/rendering checks in Phase 0. EigenPal's own Node package has a Pro Evaluation license and is outside ZeroWord's open-source dependency policy. [Pinned package license metadata](https://github.com/eigenpal/docx-editor/blob/v2.43.0/packages/docx-to-pdf/package.json).
+
+## Earlier print evidence
+
 **FAIL for public MVP release.** PDF output is required. The experimental browser-print surface can print selectable text from the rendered pages without a service, but its sheet breaks are incorrect on installed Chrome and Safari. OpenDoc's local PDF is a credible alternative to compare, but its Persian text extraction failed.
 
 ## Browser outputs

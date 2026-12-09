@@ -36,15 +36,24 @@ def key_features(parts):
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("directory", type=Path)
 parser.add_argument("--external", type=Path)
+parser.add_argument("--phase3-edits", action="store_true",
+                    help="Use the exact heading substitutions from phase3-regression.mjs.")
 args = parser.parse_args()
 if args.external:
     SOURCES["external"] = (args.external, "Meeting Minutes [Example]", "Meeting Minutes [Reviewed]")
 results = {}
 for path in sorted(args.directory.glob("*.docx")):
-    kind = path.stem.rsplit("-", 1)[-1]
-    if kind not in SOURCES:
-        continue
-    source, before, after = SOURCES[kind]
+    if args.phase3_edits:
+        endings = {"-0-edited": "بازگشت به بهره‌برداری", "-1-edited": "آغاز مجدد به سرویس"}
+        after = next((value for suffix, value in endings.items() if path.stem.endswith(suffix)), None)
+        if after is None:
+            continue
+        source, before, _ = SOURCES["handover"]
+    else:
+        kind = path.stem.rsplit("-", 1)[-1]
+        if kind not in SOURCES:
+            continue
+        source, before, after = SOURCES[kind]
     differences = compare(source, path, [(before, after)])
     original = key_features(read_package(source))
     saved = key_features(read_package(path))
