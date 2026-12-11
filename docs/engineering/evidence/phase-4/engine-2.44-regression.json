@@ -1,0 +1,65 @@
+{
+  "chrome": {
+    "version": "158.0.8127.108",
+    "edits": [
+      {
+        "before": "سرویس",
+        "after": "بازگشت به بهره‌برداری",
+        "undoRedo": true,
+        "reopened": true,
+        "originalByteExact": true
+      },
+      {
+        "before": "بازگشت",
+        "after": "آغاز مجدد به سرویس",
+        "undoRedo": true,
+        "reopened": true,
+        "originalByteExact": true
+      }
+    ],
+    "errors": [],
+    "preview": {
+      "formattingUndoRedo": [
+        "Bold",
+        "Italic",
+        "Underline"
+      ],
+      "pageCount": 3
+    }
+  },
+  "firefox": {
+    "version": "159.0",
+    "edits": [],
+    "errors": [
+      "page.waitForFunction: Timeout 3500ms exceeded.\n    at expectParagraph (/private/tmp/zw-alpha-compare-next/prototypes/docx-lab/phase3-regression.mjs:38:14)\n    at /private/tmp/zw-alpha-compare-next/prototypes/docx-lab/phase3-regression.mjs:68:15"
+    ]
+  },
+  "webkit": {
+    "version": "27.2",
+    "edits": [
+      {
+        "before": "سرویس",
+        "after": "بازگشت به بهره‌برداری",
+        "undoRedo": true,
+        "reopened": true,
+        "originalByteExact": true
+      },
+      {
+        "before": "بازگشت",
+        "after": "آغاز مجدد به سرویس",
+        "undoRedo": true,
+        "reopened": true,
+        "originalByteExact": true
+      }
+    ],
+    "errors": [],
+    "preview": {
+      "formattingUndoRedo": [
+        "Bold",
+        "Italic",
+        "Underline"
+      ],
+      "pageCount": 3
+    }
+  }
+}

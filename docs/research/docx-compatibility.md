@@ -1,5 +1,11 @@
 # DOCX compatibility boundary
 
+## Phase 4 application boundary
+
+Alpha import shares the normal workspace's strict ZIP and OOXML validation. Editable Alpha opens and saves also require a conservative package allowlist. It rejects macros, comments and revisions, unknown package parts, linked resources other than supported hyperlinks, advanced fields, complex sections, arbitrary custom XML, embedded content and unqualified drawing variants. Normal Word bibliography shells are allowed when empty. The narrower experimental policy may block a valid DOCX. The source remains available from **Download original**.
+
+The exercised ordinary subset includes the existing four-document lab corpus, rendered and saved bilingual text, typical images and tables, and generated blank A4 or Letter packages. Original hashes are checked independently after edited copy download, quota failure and offline reopen. Both 2.43.0 and 2.44.0 passed the 12 corpus structure checks; 2.44.0 still failed the separate Firefox partial composition check. The application uses the patched 2.43.0 build. [Package preflight](../../src/platform/alpha-docx.ts), [Alpha verification](../engineering/phase-4-review.md).
+
 ## Phase 3 round-trips
 
 Chrome 158, Playwright Firefox 159, and Playwright WebKit 27.2 each opened, edited, saved and reopened the bilingual handover, Persian academic report, Persian equipment register, and landscape Letter business memo. The independent XML checks passed for 12 corpus copies and 6 focused partial-heading copies. They compare package paths, body paragraphs, paragraph and run direction, page setup and breaks, header/footer text and PAGE fields, table dimensions and media hashes. The corpus pass also checks heading/list styles, numbering, repeated table headers and hyperlink targets. A byte comparison confirmed the original for both targeted edits in each browser. [Independent comparator](../../prototypes/docx-lab/verify_qualification.py).

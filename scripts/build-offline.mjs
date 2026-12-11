@@ -3,7 +3,7 @@ import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const dist = new URL('../dist/', import.meta.url);
+const dist = new URL(process.argv[2] === 'alpha' ? '../dist-alpha/' : '../dist/', import.meta.url);
 const worker = await readFile(new URL('./offline-worker.js', import.meta.url), 'utf8');
 const files = (await readdir(dist, { recursive: true, withFileTypes: true }))
   .filter(entry => entry.isFile() && entry.name !== 'sw.js')

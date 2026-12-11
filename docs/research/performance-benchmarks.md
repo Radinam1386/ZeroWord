@@ -57,3 +57,25 @@ The runner writes trial-level timing and memory samples in `results/qualificatio
 ## OpenDoc fallback
 
 A single installed Chrome trial of the same files reported 10, 50 and 100 pages and successfully inserted and saved a sample Persian edit in each. The editor's accessible view exposed target text after 170, 263 and 298 ms. The page-label check completed after 263, 478 and 453 ms. These are sample-level signals only. The OpenDoc probe had a different readiness event, no comparable input-to-paint or memory sample, and no separate full-fidelity structural pass for those large outputs. It does not change the fallback decision. [OpenDoc comparison](engine-qualification.md#opendoc-fallback).
+
+## Phase 4 Alpha and candidate comparison
+
+Chrome 158 on macOS 15.5 arm64, three separate browser contexts per size. The Alpha measurements use an actual library import, editor focus and edits, then a manual save and one timed autosave. The numbers are medians in milliseconds unless marked MiB.
+
+| Alpha pages | Library startup | Import to editor ready | Full page count | First usable edit from import | Selection gesture | First / later input | Autosave | Serialize | Validate and commit |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 69 | 788 | 798 | 814 | 7.1 | 14 / 32 | 798 | 63 | 11 |
+| 50 | 70 | 812 | 860 | 1,023 | 8.9 | 21 / 32 | 815 | 73 | 29 |
+| 100 | 70 | 894 | 1,328 | 1,386 | 12.5 | 363 / 32 | 832 | 80 | 45 |
+
+The selection measurement includes browser input and waiting for the actual DOM selection. Typing includes through two animation frames after the input appears. Autosave includes the 650 ms debounce. Manual save took about 123, 114, and 262 ms respectively. RSS sums Chrome processes. Before open and after save it was roughly 678 → 872, 688 → 1,026, and 694 → 1,159 MiB. Shared memory may be counted in multiple processes. The browser reused a process between context runs. The local Alpha entry chunk network time was about 1 ms and excludes parsing and evaluation. Startup verification asserts the dashboard initiates no editor or shaping resources in its document resource log. The service worker separately acquires those assets for offline use.
+
+| Lab page count | Patched 2.43.0 ready / full / first edit / export | Published 2.44.0 ready / full / first edit / export |
+| ---: | ---: | ---: |
+| 10 | 314 / 322 / 388 / 50 | 358 / 362 / 431 / 51 |
+| 50 | 424 / 442 / 621 / 58 | 458 / 473 / 648 / 63 |
+| 100 | 482 / 844 / 872 / 67 | 495 / 676 / 963 / 73 |
+
+The lab clock starts after its shell opens and differs from the app import clock. Earlier background pagination in the 100-page 2.44.0 run did not translate into an earlier usable edit. Browser timings vary with scheduling.
+
+[Alpha harness](../../tests/alpha-performance.mjs), [Alpha raw measurements](../engineering/evidence/phase-4/alpha-performance.json), [2.43.0 raw measurements](../engineering/evidence/phase-4/engine-2.43-performance.json), [2.44.0 raw measurements](../engineering/evidence/phase-4/engine-2.44-performance.json).

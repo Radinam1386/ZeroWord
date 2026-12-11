@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { chromium, firefox, webkit } from 'playwright';
 import { strFromU8, unzipSync } from 'fflate';
 import { serve } from './qual-server.mjs';
+import { clipboardFixture } from './clipboard-fixture.mjs';
 
 const target = 'بازگشت به سرویس';
 const replacement = 'بازگشت به بهره‌برداری';
@@ -22,6 +23,7 @@ try {
       const context = await browser.newContext({ viewport: { width: 1400, height: 1100 } });
       await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
       const page = await context.newPage();
+      await clipboardFixture(page);
       await page.goto(server.url);
       await page.evaluate(() => {
         window.rtlEvents = [];
@@ -87,7 +89,7 @@ try {
           await page.evaluate((plain) => {
             const transfer = new DataTransfer();
             transfer.setData('text/plain', plain);
-            document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+            document.activeElement.dispatchEvent(window.fixtureClipboardEvent('paste', transfer));
           }, desired);
         } else if (path !== 'command') {
           await page.keyboard.insertText(desired);

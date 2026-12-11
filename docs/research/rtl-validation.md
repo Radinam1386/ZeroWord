@@ -1,5 +1,13 @@
 # Persian and bidirectional editing
 
+## Phase 4 input and selection
+
+Firefox 159 discards `ClipboardEventInit.clipboardData` when the test constructs a clipboard event, including outside the editor handler. Chrome and WebKit retained the object. Assigning the fixture DataTransfer directly to the synthetic event exercised the same handler with actual data and fixed both exact-copy and replacement probes. The original constructor discrepancy is preserved by a dedicated diagnostic. In a separate keyboard trial, Firefox emitted trusted copy and paste events for a textarea control and the editor; the pasted Persian input matched `گیت‌وی اصلی` including U+200C. Versions 2.43.0 and 2.44.0 behaved the same on that clipboard check. The result qualifies the automated browser keyboard path. Native Firefox, macOS input sources and input method composition still need the manual run. [Firefox constructor issue](https://bugzilla.mozilla.org/show_bug.cgi?id=2027025), [clipboard trace](../engineering/evidence/phase-4/clipboard-2.43.json).
+
+An integrated save immediately after Firefox composition initially observed the old workspace head while input was still visible on the surface. The engine coalesces some composing text before emitting a model change. The Alpha's explicit Save now asks the serializer to land pending input before evaluating the resulting edit counter. The test verifies the serialized text and head immediately after Save.
+
+Integrated Safari 18.5 loaded the bilingual sample, exposed the outline and displayed the Persian content. Asking Accessibility to select the page 2 heading visibly highlighted a character in the following paragraph. The request used the engine's rendered content area through macOS Accessibility. The result confirms the failure can occur in the integrated canvas before an edit. It does not identify whether the engine's AX text offsets, Safari's raw offset conversion, or the interaction bridge caused it. No replacement was made at the wrong range. Physical trackpad selection and VoiceOver still need human verification. [Steps and expected values](../engineering/manual-alpha-testing.md#please-run-these-native-checks).
+
 ## Phase 3 RTL results
 
 | Path | Result | Observation |

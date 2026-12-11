@@ -32,7 +32,7 @@ export class WorkspaceDb extends Dexie {
 const id = () => crypto.randomUUID();
 
 export class WorkspaceRepository {
-  constructor(public readonly db = new WorkspaceDb()) {}
+  constructor(public readonly db = new WorkspaceDb(), public readonly scope: 'alpha' | 'trusted' = 'trusted') {}
 
   async readWorkspace(): Promise<Workspace> {
     return this.db.transaction('r', [this.db.documents, this.db.folders, this.db.templates, this.db.preferences], async () => {
@@ -132,6 +132,30 @@ export class WorkspaceRepository {
     });
   }
 
+  async editingSource(documentId: string) {
+    const { db } = this;
+    return db.transaction('r', [db.documents, db.originals, db.revisions], async () => {
+      const document = await db.documents.get(documentId);
+      if (!document || document.trashedAt) throw new WorkspaceError('missing');
+      const [original, revision] = await Promise.all([
+        db.originals.get(documentId), db.revisions.get(document.currentRevisionId),
+      ]);
+      if (!original || revision?.documentId !== documentId) throw new WorkspaceError('missing');
+      return { head: revision.id, bytes: revision.bytes ?? original.bytes };
+    });
+  }
+
+  async previousRevision(documentId: string) {
+    const { db } = this;
+    return db.transaction('r', [db.documents, db.recovery, db.originals, db.revisions], async () => {
+      const [document, recovery] = await Promise.all([db.documents.get(documentId), db.recovery.get(documentId)]);
+      if (!document || document.trashedAt || !recovery) return null;
+      const revision = await db.revisions.get(recovery.revisionId);
+      if (revision?.documentId !== documentId) return null;
+      return revision.bytes ?? (await db.originals.get(documentId))?.bytes ?? null;
+    });
+  }
+
   async deleteForever(documentId: string) {
     const { db } = this;
     await db.transaction('rw', [db.documents, db.originals, db.revisions, db.recovery], async () => {
@@ -144,8 +168,12 @@ export class WorkspaceRepository {
     });
   }
 
-  /** Prepared bytes belong to a future qualified editor and are committed as one unit. */
+  /** Atomically commit a validated Alpha snapshot or bytes prepared by an existing caller. */
   async commitRevision(documentId: string, expected: string, bytes: ArrayBuffer) {
+    if (this.scope === 'alpha') {
+      const { inspectAlphaDocx } = await import('../platform/alpha-docx');
+      inspectAlphaDocx(bytes);
+    }
     const { db } = this;
     const revision = { id: id(), documentId, createdAt: Date.now(), bytes };
     return db.transaction('rw', [db.documents, db.revisions, db.recovery], async () => {
@@ -209,4 +237,7 @@ export class WorkspaceRepository {
   }
 }
 
-export const workspace = new WorkspaceRepository();
+export const alphaEnabled = import.meta.env.MODE === 'alpha';
+export const workspace = alphaEnabled
+  ? new WorkspaceRepository(new WorkspaceDb('zeroword-workspace-alpha'), 'alpha')
+  : new WorkspaceRepository();

@@ -21,6 +21,8 @@ type Props = {
   route: DashboardRoute;
   actions: DocumentActions;
   newFolder: () => void;
+  newDocument?: () => void;
+  openSample?: () => void;
   renameFolder: (folder: Folder) => void;
   openFiles: () => void;
   toggleSidebar: () => void;
@@ -45,7 +47,7 @@ export function fileActions(record: DocumentRecord, actions: DocumentActions, t:
   ];
 }
 
-export function Dashboard({ workspace, route, actions, newFolder, renameFolder, openFiles, toggleSidebar, setPreferences, busy }: Props) {
+export function Dashboard({ workspace, route, actions, newFolder, newDocument, openSample, renameFolder, openFiles, toggleSidebar, setPreferences, busy }: Props) {
   const { t, language, date, number, size } = useLocale();
   const { documents, folders, preferences } = workspace;
   const [query, setQuery] = useState('');
@@ -143,6 +145,7 @@ export function Dashboard({ workspace, route, actions, newFolder, renameFolder, 
             <div className="library-tools">
               <h2>{t('Files', 'فایل‌ها')}<small>{number(visible.length)}</small></h2>
               <div className="library-controls">
+                {newDocument && !trash && <Button className="primary" disabled={busy} onClick={newDocument}><Plus size={16}/>{t('New document', 'سند جدید')}</Button>}
                 {route.collection === 'all' && <label className="select-shell">
                   <span className="sr-only">{t('Filter files', 'پالایش فایل‌ها')}</span>
                   <select value={filter} onChange={event => setPreferences({ libraryFilter: event.target.value as Preferences['libraryFilter'] })}>
@@ -170,6 +173,8 @@ export function Dashboard({ workspace, route, actions, newFolder, renameFolder, 
                 : route.collection === 'favorites' ? t('Use a file’s options to add it to favorites.', 'از گزینه‌های فایل برای نشان‌کردن آن استفاده کنید.')
                 : t('Import a DOCX or drop it here. ZeroWord keeps the original file on this device.', 'یک DOCX وارد کنید یا اینجا رها کنید. فایل اصلی روی همین دستگاه نگه داشته می‌شود.')}>
               {!trash && !phrase && filter === 'any' && !recent && route.collection !== 'favorites' && <Button className="primary" onClick={openFiles} disabled={busy}><Upload size={16}/>{t('Choose DOCX files', 'انتخاب فایل‌های DOCX')}</Button>}
+              {openSample && route.collection === 'all' && !phrase && filter === 'any' &&
+                <Button className="secondary" onClick={openSample} disabled={busy}>{t('Open Alpha sample', 'باز کردن نمونهٔ آلفا')}</Button>}
             </EmptyState> : preferences.view === 'grid' ? <section className="documents-grid" aria-label={t('Files', 'فایل‌ها')}>
               {visible.map(record => <div className="document-card" key={record.id}>
                 {trash ? <div className="button card-preview"><div className="file-cover"><FileText size={25}/><span>DOCX</span></div></div>

@@ -1,0 +1,122 @@
+{
+  "chrome": {
+    "version": "158.0.8127.108",
+    "synthetic": {
+      "constructorRetainedData": true,
+      "constructorRetainedIdentity": true,
+      "injectedChangedEditor": true,
+      "explicitDataChangedEditor": true,
+      "explicitCopyExact": true
+    },
+    "control": true,
+    "keyboard": {
+      "events": [
+        {
+          "type": "copy",
+          "trusted": true,
+          "editable": false,
+          "expectedText": false
+        },
+        {
+          "type": "paste",
+          "trusted": true,
+          "editable": false,
+          "expectedText": true
+        },
+        {
+          "type": "copy",
+          "trusted": true,
+          "editable": true,
+          "expectedText": false
+        },
+        {
+          "type": "paste",
+          "trusted": true,
+          "editable": true,
+          "expectedText": true
+        }
+      ],
+      "edited": true
+    }
+  },
+  "firefox": {
+    "version": "159.0",
+    "synthetic": {
+      "constructorRetainedData": false,
+      "constructorRetainedIdentity": false,
+      "injectedChangedEditor": false,
+      "explicitDataChangedEditor": true,
+      "explicitCopyExact": true
+    },
+    "control": true,
+    "keyboard": {
+      "events": [
+        {
+          "type": "copy",
+          "trusted": true,
+          "editable": false,
+          "expectedText": false
+        },
+        {
+          "type": "paste",
+          "trusted": true,
+          "editable": false,
+          "expectedText": true
+        },
+        {
+          "type": "copy",
+          "trusted": true,
+          "editable": true,
+          "expectedText": false
+        },
+        {
+          "type": "paste",
+          "trusted": true,
+          "editable": true,
+          "expectedText": true
+        }
+      ],
+      "edited": true
+    }
+  },
+  "webkit": {
+    "version": "27.2",
+    "synthetic": {
+      "constructorRetainedData": true,
+      "constructorRetainedIdentity": true,
+      "injectedChangedEditor": true,
+      "explicitDataChangedEditor": true,
+      "explicitCopyExact": true
+    },
+    "control": true,
+    "keyboard": {
+      "events": [
+        {
+          "type": "copy",
+          "trusted": true,
+          "editable": false,
+          "expectedText": false
+        },
+        {
+          "type": "paste",
+          "trusted": true,
+          "editable": false,
+          "expectedText": true
+        },
+        {
+          "type": "copy",
+          "trusted": true,
+          "editable": true,
+          "expectedText": false
+        },
+        {
+          "type": "paste",
+          "trusted": true,
+          "editable": true,
+          "expectedText": true
+        }
+      ],
+      "edited": true
+    }
+  }
+}

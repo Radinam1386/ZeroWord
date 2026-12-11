@@ -2,14 +2,15 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Check, CircleHelp, Command, Globe2, LibraryBig, Moon, Settings2, Sun, Upload, WifiOff, XCircle } from 'lucide-react';
 import { Dashboard, type DocumentActions } from '../dashboard/Dashboard';
 import { useOfflineStatus } from '../platform/offline';
-import { defaults, WorkspaceError, type Preferences, type PreparedDocument, type Workspace } from '../storage/model';
-import { workspace } from '../storage/workspace';
+import { checkedName, defaults, WorkspaceError, type Preferences, type PreparedDocument, type Workspace } from '../storage/model';
+import { alphaEnabled, workspace } from '../storage/workspace';
 import { Button, EmptyState, IconButton, Mark, Menu } from '../ui/components';
 import { Dialogs, type DialogState } from './Dialogs';
 import { errorMessage, LocaleContext, useLocale } from './i18n';
-import { library, settingsLink, useRoute } from './route';
+import { documentLink, library, settingsLink, useRoute } from './route';
 
 const Editor = lazy(() => import('../editor/Editor'));
+const AlphaEditor = import.meta.env.MODE === 'alpha' ? lazy(() => import('../editor/AlphaEditor')) : null;
 const Settings = lazy(() => import('../settings/Settings'));
 const emptyWorkspace: Workspace = { documents: [], folders: [], templates: [], preferences: defaults };
 
@@ -44,7 +45,8 @@ export function App() {
 
 function Shell({ data, loaded, storageFailed, save }: { data: Workspace; loaded: boolean; storageFailed: boolean; save: (prefs: Partial<Preferences>) => Promise<void> }) {
   const { t, language, rtl, number } = useLocale();
-  const route = useRoute();
+  const allowLeave = useRef<(() => boolean) | null>(null);
+  const route = useRoute(allowLeave);
   const { preferences: prefs } = data;
   const { online, status } = useOfflineStatus();
   const [dialog, setDialog] = useState<DialogState | null>(null);
@@ -127,21 +129,38 @@ function Shell({ data, loaded, storageFailed, save }: { data: Workspace; loaded:
       const { prepareDocx } = await import('../platform/files');
       const input: PreparedDocument[] = [];
       for (const file of files) input.push(await prepareDocx(file));
-      await workspace.importFiles(input, folderId);
+      const imported = await workspace.importFiles(input, folderId);
       notify(number(input.length) + ' ' + t('files imported.', 'فایل وارد شد.'));
-      if (route.view !== 'dashboard' || !['all', 'folder'].includes(route.collection)) location.hash = library();
+      if (alphaEnabled && imported.length === 1) location.hash = documentLink(imported[0]);
+      else if (route.view !== 'dashboard' || !['all', 'folder'].includes(route.collection)) location.hash = library();
     });
   };
   const activeFolder = route.view === 'dashboard' && route.collection === 'folder' ? route.folderId ?? null : null;
+  const createDocument = import.meta.env.MODE === 'alpha' ? (value: string) => { void run(async () => {
+    const name = checkedName(value);
+    if (name.length > 250 || /[/\\]/.test(name)) throw new WorkspaceError('name');
+    const { newAlphaDocument } = await import('../editor/alpha-blank');
+    const [id] = await workspace.importFiles([{ filename: name + '.docx', bytes: newAlphaDocument(prefs) }], activeFolder);
+    close();
+    location.hash = documentLink(id);
+  }, true); } : undefined;
+  const openSample = import.meta.env.MODE === 'alpha' ? () => { void run(async () => {
+    const response = await fetch(new URL('../../prototypes/docx-lab/public/fixtures/handover-fa-en.docx', import.meta.url));
+    if (!response.ok) throw new Error('Sample unavailable.');
+    const { prepareDocx } = await import('../platform/files');
+    const sample = await prepareDocx(new File([await response.blob()], 'Operations handover sample.docx'));
+    const [id] = await workspace.importFiles([sample], activeFolder);
+    location.hash = documentLink(id);
+  }); } : undefined;
   const backup = () => { void run(async () => {
     const [{ makeBackup }, { download }] = await Promise.all([import('../storage/backup'), import('../platform/files')]);
     const bytes = await makeBackup(workspace);
-    download('ZeroWord-' + new Date().toISOString().slice(0, 10) + '.zip', bytes, 'application/zip');
+    download((alphaEnabled ? 'ZeroWord-Alpha-' : 'ZeroWord-') + new Date().toISOString().slice(0, 10) + '.zip', bytes, 'application/zip');
     notify(t('Workspace backup prepared.', 'پشتیبان فضای کاری آماده شد.'));
   }); };
   const loadBackup = (file: File) => { void run(async () => {
     const { readBackup } = await import('../storage/backup');
-    show({ kind: 'restore', snapshot: await readBackup(file) });
+    show({ kind: 'restore', snapshot: await readBackup(file, workspace.scope) });
   }); };
   const actions: DocumentActions = {
     rename: item => show({ kind: 'rename', record: item }),
@@ -185,7 +204,7 @@ function Shell({ data, loaded, storageFailed, save }: { data: Workspace; loaded:
     <a className="skip-link" href="#main-content" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus(); }}>{t('Skip to content', 'رفتن به محتوا')}</a>
     <header className="lab-header">
       <a className="button brand" href={library()} aria-label={t('ZeroWord library', 'کتابخانهٔ ZeroWord')}><Mark/><span>ZeroWord</span></a>
-      <span className="lab-label">{t('Local workspace', 'فضای کاری محلی')}</span>
+      <span className="lab-label">{alphaEnabled ? t('Developer Alpha', 'آلفای توسعه‌دهندگان') : t('Local workspace', 'فضای کاری محلی')}</span>
       <nav className="lab-switches" aria-label={t('Application navigation', 'پیمایش برنامه')}>
         <a className="button shell-link" aria-current={route.view === 'dashboard' ? 'page' : undefined} href={library()}><LibraryBig size={16}/><span>{t('Library', 'کتابخانه')}</span></a>
         <a className="button shell-link" aria-current={route.view === 'settings' ? 'page' : undefined} href={settingsLink}><Settings2 size={16}/><span>{t('Preferences', 'ترجیحات')}</span></a>
@@ -224,11 +243,15 @@ function Shell({ data, loaded, storageFailed, save }: { data: Workspace; loaded:
       </main> : !loaded ? loading : <Suspense fallback={loading}>
         {route.view === 'dashboard' ? <Dashboard key={route.collection + (route.folderId ?? '')} workspace={data} route={route} actions={actions}
           busy={busy} newFolder={() => show({ kind: 'folder' })} renameFolder={folder => show({ kind: 'folder', folder })}
+          newDocument={createDocument ? () => show({ kind: 'new-document' }) : undefined} openSample={openSample}
           openFiles={openFiles} toggleSidebar={() => change({ librarySidebar: !prefs.librarySidebar })} setPreferences={change}/>
           : route.view === 'settings' ? <Settings preferences={prefs} save={change} busy={busy} status={status}
             download={backup} restore={() => backupInput.current?.click()}/>
+            : record && AlphaEditor
+              ? <AlphaEditor key={record.id} record={record} folder={data.folders.find(folder => folder.id === record.folderId)?.name}
+                preferences={prefs} change={change} actions={actions} allowLeave={allowLeave}/>
             : record ? <Editor key={record.id} record={record} folder={data.folders.find(folder => folder.id === record.folderId)?.name}
-              preferences={prefs} change={change} actions={actions}/>
+                preferences={prefs} change={change} actions={actions}/>
               : <main id="main-content" className="app-failure" tabIndex={-1}><EmptyState icon={<XCircle/>}
                 title={t('File unavailable', 'فایل در دسترس نیست')} copy={t('This file is no longer in this workspace.', 'این فایل دیگر در این فضای کاری نیست.')}>
                 <a className="button secondary" href={library()}>{t('Back to library', 'بازگشت به کتابخانه')}</a>
@@ -261,6 +284,8 @@ function Shell({ data, loaded, storageFailed, save }: { data: Workspace; loaded:
         await workspace.restore(snapshot, restorePreferences);
         close(); notify(t('Backup restored.', 'پشتیبان بازیابی شد.'));
       }, true); }}
-      openFiles={openFiles} startFolder={() => show({ kind: 'folder' })} backup={backup}/>}
+      openFiles={openFiles} startFolder={() => show({ kind: 'folder' })} backup={backup}
+      startDocument={createDocument ? () => show({ kind: 'new-document' }) : undefined}
+      createDocument={createDocument} openSample={openSample}/>}
   </div>;
 }

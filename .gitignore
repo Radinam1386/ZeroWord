@@ -1,5 +1,7 @@
 node_modules/
 dist/
+dist-alpha/
+.zeroword-engine/
 playwright-report/
 test-results/
 .DS_Store

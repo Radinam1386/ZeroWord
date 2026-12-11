@@ -13,6 +13,18 @@ npm run dev
 
 For offline testing, run `npm run build` then `npm run preview`. Open the loopback address shown by Vite. ZeroWord stores files in the browser profile for that origin. Use **Settings → Download workspace backup** for a portable copy.
 
+## Developer Alpha
+
+The opt-in Alpha integrates editing into the application with a separate local workspace. It requires Bun and Git to build the pinned editor once.
+
+```sh
+npm run setup:alpha
+npm run build:alpha
+npm run preview:alpha
+```
+
+Open [ZeroWord Developer Alpha](http://127.0.0.1:4188/) and choose **New document** or **Open Alpha sample**. See the [macOS testing checklist](docs/engineering/manual-alpha-testing.md), [Phase 4 review](docs/engineering/phase-4-review.md), and [Phase 4.1 validation](docs/engineering/phase-4.1-review.md).
+
 - [Phase 2 review and screenshots](docs/engineering/phase-2-review.md)
 - [Application structure](docs/engineering/application-foundation.md)
 - [Storage and backups](docs/engineering/storage-model.md)

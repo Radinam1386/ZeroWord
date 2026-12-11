@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 
 export type Collection = 'all' | 'recent' | 'favorites' | 'trash' | 'folder' | 'templates';
 export type Route =
@@ -17,13 +17,21 @@ function readRoute(): Route {
   return { view: 'dashboard', collection: 'all' };
 }
 
-export function useRoute() {
+export function useRoute(allowLeave?: RefObject<(() => boolean) | null>) {
   const [route, setRoute] = useState(readRoute);
   useEffect(() => {
-    const update = () => setRoute(readRoute());
+    let activeHash = location.hash;
+    const update = () => {
+      if (allowLeave?.current && !allowLeave.current()) {
+        history.replaceState(null, '', activeHash || location.pathname + location.search);
+        return;
+      }
+      activeHash = location.hash;
+      setRoute(readRoute());
+    };
     window.addEventListener('hashchange', update);
     return () => window.removeEventListener('hashchange', update);
-  }, []);
+  }, [allowLeave]);
   return route;
 }
 

@@ -1,5 +1,22 @@
 # Editor engine qualification
 
+## Phase 4 version decision
+
+Keep EigenPal **2.43.0** with the existing run-direction and composition patches. The 2.44.0 npm packages were installed and built separately at the same browser and fixture versions. The tagged source is commit `443637370de70470ca2da6689163e62b223b9a1d`. The two packages used in Alpha remain Apache-2.0. The separately licensed PDF and automation packages are outside the build. [2.44.0 tag](https://github.com/eigenpal/docx-editor/releases/tag/v2.44.0), [pinned license](https://github.com/eigenpal/docx-editor/blob/v2.44.0/LICENSE).
+
+| Probe | Patched 2.43.0 | Published 2.44.0 |
+| --- | --- | --- |
+| Partial Firefox composition | Both exact ranges, Undo/Redo and reopen passed | Firefox still failed the first partial-heading edit |
+| Full selected Persian run | RTL flag and logical text survived in Chrome, Firefox and WebKit | The same full-range paths passed. Some previous ownership behavior has improved upstream |
+| Clipboard | Trusted keyboard and explicit synthetic data passed | Same result. Firefox dropped constructor-supplied data in both builds |
+| DOCX round-trip | Four fixtures × three browsers passed independent XML | The same 12 structural checks passed |
+| Pagination | Same observed 3, 1, 6, 2 counts, expansion 3 → 5 | Same counts and expansion |
+| API availability | Current headless React and Core integration exercised | The same lab bridge and formatting controls built. Production adapter against 2.44.0 was not promoted |
+| Installed Safari selection | Integrated Alpha reproduced the AX mismatch | Selection mapping changed for native DOM ranges in source. Installed Safari and VoiceOver against 2.44.0 remain unverified |
+| Performance | Operating baseline | Faster observed full pagination at 100 pages and slower first usable edit in this host trial |
+
+The upstream diff changes range projection near drawable nodes, selection echo handling, clipboard strategy, and explicit removal of RTL styling when typing LTR letters. Those edits do not recover the escaped-text composition path in the exercised Firefox case. A separate local build retains the 2.44.0 result as evidence, with no change to the application's lockfile pin. [2.44.0 regression](../engineering/evidence/phase-4/engine-2.44-regression.json), [performance comparison](performance-benchmarks.md).
+
 ## Phase 3 decision
 
 EigenPal 2.43.0 qualifies for the isolated copy-only preview. Production editing remains gated by installed Safari Accessibility and the unverified native Firefox Persian-input and clipboard paths. The public PDF gate is independent and remains closed. [Full acceptance matrix](../engineering/phase-3-review.md).

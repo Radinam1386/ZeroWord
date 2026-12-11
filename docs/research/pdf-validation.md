@@ -1,5 +1,22 @@
 # PDF and printing qualification
 
+## Phase 4 text layer experiment
+
+We produced 12 actual Chrome PDFs covering the one-page Persian academic report, three-page bilingual handover, six-page Persian register, and two-page landscape Letter memo. For each fixture the control used the Phase 3 fixed sheets, one variant moved the visual footer later in the clone's DOM, and one additionally supplied logical paragraph text as accessible labels. We compared page geometry, Poppler 60 dpi rasters, the tagged structure, and text from pypdf and Poppler. [Reproduction script](../../prototypes/docx-lab/phase4-pdf.mjs).
+
+All three variants kept the 1/3/6/2 counts. A4 was 594.96 × 841.92 pt and landscape Letter was 792 × 612 pt. The tested variants rendered pixel-identically across all 12 corresponding pages. The control serializes the footer before the body because the engine paints header/footer furniture before its body layer. Moving just the print clone's footer improved the order in pypdf while preserving these fixtures' pixels. Overlapping footer artwork was outside this experiment.
+
+Persian logical order stayed defective. The handover title was assembled with its first words reordered by pypdf, early academic text broke word order, and Poppler did not return the exact `GW-42 (West Wing)` phrase with intact punctuation. Chromium created paragraph structure entries from the labeled DOM but did not expose a corrected logical extraction layer from those labels. PDF remains a separate release blocker.
+
+| Approach | Feasibility | Fidelity, cost, and deployment |
+| --- | --- | --- |
+| Improve browser print | Low effort for sheet geometry or semantic furniture order. High uncertainty for glyph mapping | Preserves current page geometry and local privacy. Browser controls text encoding and accessibility tags. Safari and Chrome need separate qualification |
+| Open-source PDFKit-based renderer | Medium to high effort if measured engine pages and glyph clusters can be consumed without relayout | Permissive tooling and browser support. Requires font subsetting, logical run mapping, PDF structure and repeating-table semantics. Rendering latency and Mac compatibility unmeasured. [PDFKit documentation](https://pdfkit.org/docs/guide.pdf) |
+| Client-side WASM shaping and emission | High effort | HarfBuzz can shape glyphs and clusters, but the client must supply bidi order, Unicode mapping, tagged structure and PDF serialization. Extra payload and CPU on Safari need measurement. Existing OpenDoc WASM output failed the Persian fixture. [HarfBuzzJS](https://github.com/harfbuzz/harfbuzzjs) |
+| Optional local LibreOffice Writer companion | Medium packaging and integration effort | Local handling and tagged/PDF/UA options are available. Archived geometry differs on the register. Requires a separate desktop component, font inventory, and actual Mac fidelity/latency tests. [LibreOffice PDF CLI](https://help.libreoffice.org/latest/en-US/text/shared/guide/pdf_params.html?DbPAR=SHARED), [tagging](https://help.libreoffice.org/latest/en-US/text/shared/01/ref_pdf_export_general.html) |
+
+Retain fixed-sheet browser print in the lab. Adopting either a new PDF renderer or the local conversion companion would require a product decision. The separate EigenPal PDF exporter uses its Pro Evaluation license and stays outside the eligible choices.
+
 ## Phase 3 browser print
 
 The baseline printed a full-size DOM page inside a zero-margin CSS page of the same nominal dimensions. A detached footer or blank spill sheet appeared after the last intended sheet. Within the same current Chrome build the baseline and fixed-sheet modes produced the following actual PDF files. The experiment isolates each already laid-out sheet with size/layout containment and explicit page breaks. It scales the cloned sheet uniformly into a box with a 1–2 CSS px rounding allowance on the inline and block edges without changing the declared paper size. The helper rejects a required scale below 99%. This tests a packaging fix for browser fragmentation. It does not change EigenPal's pagination model. [Print implementation](../../prototypes/docx-lab/print-sheets.mjs), [CSS Fragmentation](https://www.w3.org/TR/css-break/).

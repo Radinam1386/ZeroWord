@@ -9,6 +9,7 @@ export type DialogState =
   | { kind: 'folder'; folder?: Folder }
   | { kind: 'rename' | 'move' | 'delete'; record: DocumentRecord }
   | { kind: 'restore'; snapshot: Snapshot }
+  | { kind: 'new-document' }
   | { kind: 'command' | 'shortcuts' };
 
 type Props = {
@@ -24,10 +25,13 @@ type Props = {
   restore: (snapshot: Snapshot, restorePreferences: boolean) => void;
   openFiles: () => void;
   startFolder: () => void;
+  startDocument?: () => void;
+  createDocument?: (name: string) => void;
+  openSample?: () => void;
   backup: () => void;
 };
 
-export function Dialogs({ state, data, close, busy, problem, saveFolder, rename, move, remove, restore, openFiles, startFolder, backup }: Props) {
+export function Dialogs({ state, data, close, busy, problem, saveFolder, rename, move, remove, restore, openFiles, startFolder, startDocument, createDocument, openSample, backup }: Props) {
   const { t, number } = useLocale();
   const editing = state.kind === 'folder' ? state.folder?.name ?? '' : state.kind === 'rename' ? state.record.name : '';
   const [name, setName] = useState(editing);
@@ -42,6 +46,16 @@ export function Dialogs({ state, data, close, busy, problem, saveFolder, rename,
   const jump = (path: string) => { close(); location.hash = path; };
 
   switch (state.kind) {
+    case 'new-document':
+      return <Modal {...shared} title={t('New document', 'سند جدید')}
+        description={t('Create a blank DOCX in the Alpha workspace.', 'یک DOCX خالی در فضای کاری آلفا بسازید.')}>
+        <form onSubmit={submit(() => createDocument?.(name))}>
+          <div className="modal-fields"><label>{t('Document title', 'عنوان سند')}<input autoFocus required maxLength={250} value={name}
+            onChange={event => setName(event.target.value)} dir="auto"/></label></div>
+          {error}
+          <div className="modal-actions">{cancel}<Button type="submit" className="primary" disabled={!name.trim() || busy}>{t('Create DOCX', 'ساخت DOCX')}</Button></div>
+        </form>
+      </Modal>;
     case 'folder':
     case 'rename': {
       const title = state.kind === 'rename' ? t('Rename document', 'تغییر نام سند')
@@ -93,6 +107,8 @@ export function Dialogs({ state, data, close, busy, problem, saveFolder, rename,
       </Modal>;
     case 'command': {
       const commands = [
+        ...(startDocument ? [{ label: t('New document', 'سند جدید'), icon: <FileText size={17}/>, invoke: startDocument }] : []),
+        ...(openSample ? [{ label: t('Open Alpha sample', 'باز کردن نمونهٔ آلفا'), icon: <FileText size={17}/>, invoke: () => { close(); openSample(); } }] : []),
         { label: t('Import DOCX', 'وارد کردن DOCX'), icon: <Upload size={17}/>, invoke: () => { close(); openFiles(); } },
         { label: t('New folder', 'پوشهٔ جدید'), icon: <FolderClosed size={17}/>, invoke: startFolder },
         { label: t('Go to library', 'رفتن به کتابخانه'), icon: <FileText size={17}/>, invoke: () => jump(library()) },

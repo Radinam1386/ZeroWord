@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { chromium, firefox, webkit } from 'playwright';
 import { unzipSync, strFromU8 } from 'fflate';
 import { serve } from './qual-server.mjs';
+import { clipboardFixture } from './clipboard-fixture.mjs';
 
 const output = resolve(process.env.ZEROWORD_RESULTS ?? 'results/qualification');
 const corpus = resolve('results/corpus');
@@ -161,11 +162,11 @@ async function nativeKeyboard(page) {
       const [match] = editor.findMatches('West Wing');
       if (!editor.selectMatch(match).ok) throw new Error('Copy selection failed.');
       const data = new DataTransfer();
-      document.activeElement.dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }));
+      document.activeElement.dispatchEvent(window.fixtureClipboardEvent('copy', data));
       const value = data.getData('text/plain');
       const [target] = editor.findMatches('End of record.');
       if (!editor.selectMatch(target).ok) throw new Error('Paste selection failed.');
-      document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      document.activeElement.dispatchEvent(window.fixtureClipboardEvent('paste', data));
       return value;
     });
     assert.equal(copied, 'West Wing');
@@ -180,13 +181,13 @@ async function nativeKeyboard(page) {
       const [match] = editor.findMatches('گیت‌وی اصلی');
       if (!editor.selectMatch(match).ok) throw new Error('Persian copy selection failed.');
       const copy = new DataTransfer();
-      document.activeElement.dispatchEvent(new ClipboardEvent('copy', { clipboardData: copy, bubbles: true, cancelable: true }));
+      document.activeElement.dispatchEvent(window.fixtureClipboardEvent('copy', copy));
       const value = copy.getData('text/plain');
       const [target] = editor.findMatches('بازگشت به سرویس');
       if (!editor.selectMatch(target).ok) throw new Error('Persian paste selection failed.');
       const paste = new DataTransfer();
       paste.setData('text/plain', value);
-      document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: paste, bubbles: true, cancelable: true }));
+      document.activeElement.dispatchEvent(window.fixtureClipboardEvent('paste', paste));
       return value;
     });
     assert.equal(copied, 'گیت‌وی اصلی');
@@ -450,6 +451,7 @@ try {
         return route.abort();
       });
       const page = await context.newPage();
+      await clipboardFixture(page);
       await page.goto(server.url);
       if (requested === 'corpus') result.corpus = await corpusSuite(page, name);
       else if (requested === 'storage') result.storage = await storageSuite(page, context);

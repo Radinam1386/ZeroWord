@@ -11,9 +11,16 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "node tests/foundation.mjs",
     "lint": "npm run typecheck && node --check scripts/offline-worker.js && node --check tests/foundation.mjs",
-    "notices": "node scripts/notices.mjs"
+    "notices": "node scripts/notices.mjs",
+    "setup:alpha": "node scripts/setup-alpha.mjs",
+    "build:alpha": "npm run typecheck && vite build --mode alpha --outDir dist-alpha && node scripts/build-offline.mjs alpha",
+    "preview:alpha": "vite preview --mode alpha --outDir dist-alpha --host 127.0.0.1 --port 4188 --strictPort",
+    "test:alpha": "node tests/alpha.mjs",
+    "test:alpha:stabilization": "node tests/alpha-stabilization.mjs"
   },
   "dependencies": {
+    "@docx-editor.dev/core": "2.43.0",
+    "@docx-editor.dev/react": "2.43.0",
     "@fontsource-variable/dm-sans": "5.2.8",
     "@fontsource-variable/newsreader": "5.2.10",
     "@radix-ui/react-dialog": "1.1.15",

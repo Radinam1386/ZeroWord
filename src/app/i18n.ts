@@ -31,6 +31,7 @@ export function errorMessage(error: unknown, t: Translate) {
       case 'missing': return t('This item is no longer in the workspace.', 'این مورد دیگر در فضای کاری وجود ندارد.');
       case 'conflict': return t('The workspace changed. Try the action again.', 'فضای کاری تغییر کرده است. دوباره تلاش کنید.');
       case 'invalid-docx': return t('Choose a valid, unencrypted DOCX file. This file may be damaged or use an unsupported package.', 'یک فایل DOCX معتبر و رمزگذاری‌نشده انتخاب کنید. ممکن است فایل آسیب‌دیده یا ناسازگار باشد.');
+      case 'unsupported-docx': return t('This DOCX includes content outside the Alpha editing scope. The original is available for download.', 'این DOCX محتوایی خارج از محدودهٔ ویرایش آلفا دارد. فایل اصلی برای دانلود در دسترس است.');
       case 'invalid-backup': return t('This backup is damaged or uses an unsupported format.', 'نسخهٔ پشتیبان آسیب‌دیده است یا قالب آن پشتیبانی نمی‌شود.');
       case 'limit': return t('The selected files exceed the size limit.', 'فایل‌های انتخاب‌شده از حد مجاز اندازه بیشتر هستند.');
     }

@@ -1,0 +1,39 @@
+{
+  "chrome": {
+    "version": "158.0.8127.108",
+    "startupMs": 79,
+    "openMs": 910,
+    "originals": "byte-exact",
+    "quotaRollback": true,
+    "conflict": true,
+    "offline": true,
+    "backupRestore": true,
+    "previousCopy": true,
+    "tableAndImage": true,
+    "browserRestart": true
+  },
+  "firefox": {
+    "version": "159.0",
+    "startupMs": 139,
+    "openMs": 1019,
+    "originals": "byte-exact",
+    "quotaRollback": true,
+    "conflict": true,
+    "offline": true,
+    "backupRestore": true,
+    "previousCopy": true,
+    "tableAndImage": true
+  },
+  "webkit": {
+    "version": "27.2",
+    "startupMs": 98,
+    "openMs": 293,
+    "originals": "byte-exact",
+    "quotaRollback": true,
+    "conflict": true,
+    "offline": true,
+    "backupRestore": true,
+    "previousCopy": true,
+    "tableAndImage": true
+  }
+}

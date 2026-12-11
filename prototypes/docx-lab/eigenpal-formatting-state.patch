@@ -1,0 +1,93 @@
+diff --git a/packages/core/src/contracts/types.ts b/packages/core/src/contracts/types.ts
+index d8219ae..27afb4d 100644
+--- a/packages/core/src/contracts/types.ts
++++ b/packages/core/src/contracts/types.ts
+@@ -335,6 +335,10 @@ export interface RunFormatting {
+   // shape through this one type, so a toolbar reads alignment, style and script state
+   // from the same object as bold/italic. On a `Run` these stay absent: a run has no
+   // alignment or paragraph style of its own.
++  /** Whether the selected text has different effective text colors. */
++  readonly colorMixed?: boolean;
++  /** Whether the selected text has different effective highlight values. */
++  readonly highlightMixed?: boolean;
+   readonly superscript?: boolean;
+   readonly subscript?: boolean;
+   /**
+diff --git a/packages/core/src/editor/docx-editor-derive.ts b/packages/core/src/editor/docx-editor-derive.ts
+index ecf2d60..0d86ddc 100644
+--- a/packages/core/src/editor/docx-editor-derive.ts
++++ b/packages/core/src/editor/docx-editor-derive.ts
+@@ -80,7 +80,9 @@ export function runFormattingOf(surface: PaginatedSurface | null): RunFormatting
+     superscript: formatting.superscript,
+     subscript: formatting.subscript,
+     ...(formatting.color ? { color: { kind: 'hex' as const, value: formatting.color } } : {}),
++    ...(formatting.colorMixed ? { colorMixed: true } : {}),
+     ...(formatting.highlight ? { highlight: formatting.highlight } : {}),
++    ...(formatting.highlightMixed ? { highlightMixed: true } : {}),
+     ...(formatting.fontFamily ? { fontFamily: formatting.fontFamily } : {}),
+     ...(formatting.fontSizeHalfPoints !== null
+       ? { fontSizePt: formatting.fontSizeHalfPoints / 2 }
+diff --git a/packages/core/src/editor/docx-editor-equality.ts b/packages/core/src/editor/docx-editor-equality.ts
+index 8f6f339..1d11cb3 100644
+--- a/packages/core/src/editor/docx-editor-equality.ts
++++ b/packages/core/src/editor/docx-editor-equality.ts
+@@ -34,7 +34,9 @@ const COMPARED_FORMATTING_KEYS: Record<keyof Required<RunFormatting>, true> = {
+   underline: true,
+   strike: true,
+   color: true,
++  colorMixed: true,
+   highlight: true,
++  highlightMixed: true,
+   fontFamily: true,
+   fontSizePt: true,
+   superscript: true,
+@@ -84,7 +86,9 @@ export function formattingEqual(a: RunFormatting | null, b: RunFormatting | null
+     a.strike !== b.strike ||
+     a.superscript !== b.superscript ||
+     a.subscript !== b.subscript ||
++    a.colorMixed !== b.colorMixed ||
+     a.highlight !== b.highlight ||
++    a.highlightMixed !== b.highlightMixed ||
+     a.fontFamily !== b.fontFamily ||
+     a.fontSizePt !== b.fontSizePt ||
+     a.alignment !== b.alignment ||
+diff --git a/packages/core/src/editor/paginated-surface-state.ts b/packages/core/src/editor/paginated-surface-state.ts
+index 470e822..8217c64 100644
+--- a/packages/core/src/editor/paginated-surface-state.ts
++++ b/packages/core/src/editor/paginated-surface-state.ts
+@@ -37,7 +37,9 @@ export interface SurfaceFormatting {
+   /** Half-points, the unit OOXML stores and the picker expects. */
+   readonly fontSizeHalfPoints: number | null;
+   readonly color: string | null;
++  readonly colorMixed?: boolean;
+   readonly highlight: string | null;
++  readonly highlightMixed?: boolean;
+   readonly alignment: 'left' | 'center' | 'right' | 'both' | null;
+   /** Paragraph base direction through the cascade; null when the selection mixes them. */
+   readonly direction: 'ltr' | 'rtl' | null;
+diff --git a/packages/core/src/editor/surface-formatting.ts b/packages/core/src/editor/surface-formatting.ts
+index b2601f0..73c49c5 100644
+--- a/packages/core/src/editor/surface-formatting.ts
++++ b/packages/core/src/editor/surface-formatting.ts
+@@ -736,6 +736,8 @@ export function formattingAt(
+   // (§17.3.1.44) and a second implementation defaulted it off. One reader, one answer.
+   const keeps = (pick: (resolved: ParagraphKeeps) => boolean) =>
+     paragraphValue((properties) => pick(paragraphKeeps(properties)));
++  const color = agreed((entry) => entry.color);
++  const highlight = agreed((entry) => entry.highlight);
+   const pageBreakBeforeFlag = paragraphValue(paragraphBreaksBefore);
+   const contextualSpacingFlag = paragraphValue(paragraphContextualSpacing);
+ 
+@@ -754,8 +756,10 @@ export function formattingAt(
+       spans.length > 0
+         ? agreedOver(spans.map(sizeOf))
+         : (caretInherited?.fontSizeHalfPoints ?? null),
+-    color: agreed((entry) => entry.color),
+-    highlight: agreed((entry) => entry.highlight),
++    color,
++    colorMixed: color === null && styles.some((entry) => entry.color !== null),
++    highlight,
++    highlightMixed: highlight === null && styles.some((entry) => entry.highlight !== null),
+     alignment,
+     direction,
+     styleId: style,

@@ -18,6 +18,7 @@ const manifestPath = 'manifest.json';
 type Manifest = {
   format: typeof format;
   version: 1;
+  scope?: 'alpha';
   documents: DocumentRecord[];
   folders: Folder[];
   templates: Template[];
@@ -39,7 +40,10 @@ export async function makeBackup(repository: WorkspaceRepository) {
   const snapshot = await repository.snapshot(MAX_PAYLOAD);
   const { originals, revisions, ...metadata } = snapshot;
   const entries: Record<string, Uint8Array> = {};
-  const manifest: Manifest = { ...metadata, format, version: 1, originals: [], revisions: [] };
+  const manifest: Manifest = {
+    ...metadata, format, version: 1, scope: repository.scope === 'alpha' ? 'alpha' : undefined,
+    originals: [], revisions: [],
+  };
   for (const { documentId, bytes } of originals) {
     entries[originalPath(documentId)] = new Uint8Array(bytes);
     manifest.originals.push({ documentId, sha256: await digest(bytes) });
@@ -84,12 +88,13 @@ function rows<T>(value: unknown, key: 'id' | 'documentId', check: (row: Row) => 
   return value as T[];
 }
 
-function decode(bytes: Uint8Array): Manifest {
+function decode(bytes: Uint8Array, scope: WorkspaceRepository['scope']): Manifest {
   if (!bytes || bytes.byteLength > MAX_MANIFEST) return invalid();
   let value: unknown;
   try { value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
   catch { return invalid(); }
   if (!isRow(value) || value.format !== format || value.version !== 1) return invalid();
+  if (value.scope !== (scope === 'alpha' ? 'alpha' : undefined)) return invalid();
 
   const preferences = value.preferences;
   if (!isRow(preferences) || preferences.id !== 'preferences' || !choice(preferences.theme, 'light', 'dark', 'system') ||
@@ -117,12 +122,12 @@ function decode(bytes: Uint8Array): Manifest {
   };
 }
 
-export async function readBackup(file: File): Promise<Snapshot> {
+export async function readBackup(file: File, scope: WorkspaceRepository['scope'] = 'trusted'): Promise<Snapshot> {
   if (file.size > MAX_ARCHIVE) throw new WorkspaceError('limit');
   const entries = readZip(await file.arrayBuffer(), {
     entries: MAX_ENTRIES, total: MAX_PAYLOAD + MAX_MANIFEST, entry: MAX_PAYLOAD,
   }, 'invalid-backup');
-  const { originals: metadata, revisions: history, ...manifest } = decode(entries[manifestPath]);
+  const { originals: metadata, revisions: history, ...manifest } = decode(entries[manifestPath], scope);
   const documents = new Map(manifest.documents.map(document => [document.id, document]));
   const folders = new Set(manifest.folders.map(folder => folder.id));
   const revisionsById = new Map(history.map(revision => [revision.id, revision]));
@@ -152,7 +157,12 @@ export async function readBackup(file: File): Promise<Snapshot> {
   }
   const revisions: Revision[] = [];
   for (const { sha256, ...revision } of history) {
-    revisions.push({ ...revision, bytes: sha256 ? await extract(revisionPath(revision.id), sha256) : null });
+    const bytes = sha256 ? await extract(revisionPath(revision.id), sha256) : null;
+    if (bytes && scope === 'alpha') {
+      const { inspectAlphaDocx } = await import('../platform/alpha-docx');
+      try { inspectAlphaDocx(bytes); } catch { invalid(); }
+    }
+    revisions.push({ ...revision, bytes });
   }
   if (Object.keys(entries).length) invalid();
   return { ...manifest, originals, revisions };

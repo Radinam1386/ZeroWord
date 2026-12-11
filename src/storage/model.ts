@@ -57,7 +57,7 @@ export type Workspace = {
 export type Snapshot = Workspace & { originals: Original[]; revisions: Revision[]; recovery: Recovery[] };
 
 export class WorkspaceError extends Error {
-  constructor(public readonly code: 'name' | 'duplicate' | 'missing' | 'conflict' | 'invalid-docx' | 'invalid-backup' | 'limit') {
+  constructor(public readonly code: 'name' | 'duplicate' | 'missing' | 'conflict' | 'invalid-docx' | 'unsupported-docx' | 'invalid-backup' | 'limit') {
     super(code);
     this.name = 'WorkspaceError';
   }

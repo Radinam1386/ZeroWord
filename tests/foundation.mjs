@@ -312,6 +312,7 @@ async function storageWorkflow(browser, base) {
     const dbName = 'zero-revision-' + crypto.randomUUID();
     const repo = new WorkspaceRepository(new WorkspaceDb(dbName));
     const other = new WorkspaceRepository(new WorkspaceDb(dbName));
+    const experimental = new WorkspaceRepository(new WorkspaceDb(dbName + '-alpha'), 'alpha');
     const fail = (message) => { throw new Error(message); };
     const expect = (test, message) => { if (!test) fail(message); };
     try {
@@ -353,6 +354,12 @@ async function storageWorkflow(browser, base) {
       expect(source.filename === 'Cafe\u0301.docx', 'Original filename normalization changed its spelling');
       const original = Array.from(new Uint8Array(source.bytes));
       expect(original.length === input.length && original.every((value, index) => value === input[index]), 'Original mutated');
+      const [copy] = await experimental.importFiles([file], null);
+      const copyHead = (await experimental.editingSource(copy)).head;
+      const invalid = await experimental.commitRevision(copy, copyHead, new Uint8Array([5, 6]).buffer).then(() => null, error => error);
+      expect(invalid?.code === 'invalid-docx', 'Alpha must reject invalid serialization before storage');
+      expect((await experimental.editingSource(copy)).head === copyHead && await experimental.db.revisions.count() === 1,
+        'Invalid Alpha serialization moved the head or inserted a revision');
       await repo.setPreferences({ theme: 'dark' });
       await other.setPreferences({ language: 'fa' });
       expect((await repo.readWorkspace()).preferences.theme === 'dark', 'Partial preference update lost sibling values');
@@ -364,10 +371,10 @@ async function storageWorkflow(browser, base) {
       const upgraded = await newer.table('documents').get(id);
       expect(upgraded.currentRevisionId === committed.currentRevisionId, 'Version upgrade lost workspace head');
       newer.close();
-      return ['concurrency', 'rollback', 'immutable originals', 'recovery pointer', 'preference merge', 'schema upgrade'];
+      return ['concurrency', 'rollback', 'immutable originals', 'recovery pointer', 'preference merge', 'schema upgrade', 'Alpha invalid serialization'];
     } finally {
-      repo.db.close(); other.db.close();
-      await Dexie.delete(dbName);
+      repo.db.close(); other.db.close(); experimental.db.close();
+      await Promise.all([Dexie.delete(dbName), Dexie.delete(dbName + '-alpha')]);
     }
   }, Array.from(fixture));
   await page.close();

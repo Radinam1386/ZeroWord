@@ -4,7 +4,7 @@ import { readZip } from './zip';
 export const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 export const MAX_DOCX_BYTES = 25 * 1024 * 1024;
 
-function parseXml(bytes: Uint8Array | undefined) {
+export function parseXml(bytes: Uint8Array | undefined) {
   if (!bytes) throw new WorkspaceError('invalid-docx');
   const charset = bytes[0] === 255 && bytes[1] === 254 ? 'utf-16le'
     : bytes[0] === 254 && bytes[1] === 255 ? 'utf-16be' : 'utf-8';
@@ -22,7 +22,7 @@ const relationshipNs = 'http://schemas.openxmlformats.org/package/2006/relations
 const transitional = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
 const strict = 'http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument';
 
-export function validateDocx(bytes: ArrayBuffer) {
+export function readDocx(bytes: ArrayBuffer) {
   if (!bytes.byteLength) throw new WorkspaceError('invalid-docx');
   if (bytes.byteLength > MAX_DOCX_BYTES) throw new WorkspaceError('limit');
   const zip = readZip(bytes, { entries: 2048, total: 96 * 1024 * 1024, entry: 48 * 1024 * 1024 }, 'invalid-docx');
@@ -46,6 +46,11 @@ export function validateDocx(bytes: ArrayBuffer) {
   if (document.localName !== 'document' || ![
     'http://schemas.openxmlformats.org/wordprocessingml/2006/main', 'http://purl.oclc.org/ooxml/wordprocessingml/main',
   ].includes(document.namespaceURI ?? '')) throw new WorkspaceError('invalid-docx');
+  return { zip, document, target };
+}
+
+export function validateDocx(bytes: ArrayBuffer) {
+  readDocx(bytes);
 }
 
 export async function prepareDocx(file: File): Promise<PreparedDocument> {
