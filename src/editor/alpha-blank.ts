@@ -4,7 +4,7 @@ import { inspectAlphaDocx } from '../platform/alpha-docx';
 import { readDocx } from '../platform/files';
 import type { Preferences } from '../storage/model';
 
-export const paperSizes = { A4: [11906, 16838], Letter: [12240, 15840] } as const;
+export const paperSizes = { A3: [16838, 23811], A4: [11906, 16838], A5: [8391, 11906], Letter: [12240, 15840], Legal: [12240, 20160] } as const;
 
 export function newAlphaDocument(preferences: Preferences) {
   const { documentLanguage, documentDirection, pageSize } = preferences;

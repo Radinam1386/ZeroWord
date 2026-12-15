@@ -1,6 +1,7 @@
 .alpha-canvas { overflow: hidden; scrollbar-gutter: auto; }
 .alpha-engine { block-size: 100%; min-inline-size: 0; }
 .alpha-engine > .docx-editor-one-surface__viewport {
+  box-sizing: border-box;
   block-size: 100%;
   min-block-size: 0;
   /* Match the scrollbar's space at the opposite edge without changing the page origin. */
@@ -59,3 +60,41 @@
 .alpha-swatch[aria-pressed=true] { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .alpha-swatch svg { filter: drop-shadow(0 1px 2px black); }
 .alpha-custom-color { margin-block-start: 14px; }
+.alpha-unit-picker { gap: 5px; }
+.alpha-engine.alpha-engine-rulers { position: relative; padding-top: 24px; padding-left: 24px; }
+.alpha-rulers { position: absolute; inset: 0; pointer-events: none; font-size: 9px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.alpha-ruler-rail, .alpha-ruler-corner { position: absolute; background: var(--surface); overflow: hidden; }
+.alpha-ruler-corner { inset: 0 auto auto 0; width: 24px; height: 24px; display: grid; place-items: center; border: 1px solid var(--line); }
+.alpha-ruler-rail.horizontal { inset: 0 0 auto 24px; height: 24px; border-bottom: 1px solid var(--line); }
+.alpha-ruler-rail.vertical { inset: 24px auto 0 0; width: 24px; border-right: 1px solid var(--line); writing-mode: vertical-lr; }
+.alpha-ruler-sheet { position: absolute; background: var(--raised); }
+.horizontal .alpha-ruler-sheet { height: 100%; }
+.vertical .alpha-ruler-sheet { width: 100%; }
+.alpha-ruler-content { position: absolute; background: var(--canvas); inset-block: 0; }
+.vertical .alpha-ruler-content { right: 0; left: 0; }
+.alpha-ruler-tick { position: absolute; inset-block-end: 0; block-size: 4px; border-inline-start: 1px solid var(--line-strong); }
+.alpha-ruler-tick.major { inset-block-end: 4px; block-size: 15px; padding-inline-start: 2px; }
+.alpha-ruler-mark { position: absolute; bottom: 1px; width: 6px; height: 4px; border: 1px solid var(--accent-ink); transform: translateX(-50%); }
+.alpha-ruler-mark.first { bottom: 7px; background: var(--accent-ink); }
+.alpha-painted-copy { position: relative; overflow: hidden; width: 100%; color-scheme: light; background: white; }
+.alpha-page-previews { margin-block: 8px; }
+.alpha-pagination-settings { margin-block: 4px; }
+.alpha-pagination-settings > button { display: block; margin-block-start: 5px; }
+.alpha-pagination-settings > button[aria-pressed=true] { background: var(--selected-control); }
+.alpha-pagination-settings > button[aria-pressed=mixed] { border-style: dashed; }
+.alpha-pagination-settings summary, .alpha-page-previews summary { font-size: 12px; cursor: pointer; }
+.alpha-page-thumbs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-block: 6px; }
+.alpha-page-thumbs > .button {
+  display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; inline-size: 100%; min-inline-size: 0;
+  padding: 3px; gap: 3px; border: 1px solid var(--line); font-size: 11px;
+}
+.alpha-page-thumbs > .button > span { justify-self: center; }
+.alpha-page-thumbs > .button[aria-current] { border-color: var(--state-edge); }
+.alpha-print-dialog { inset-block-start: 5vh; max-block-size: 90vh; inline-size: min(660px, calc(100vw - 28px)); }
+.alpha-print-sheet-preview { max-inline-size: 400px; margin: 14px auto 0; border: 1px solid var(--line); }
+.alpha-print-pages { display: none; }
+@media print {
+  body:has(> .alpha-print-pages) { margin: 0 !important; padding: 0 !important; background: white !important; }
+  body:has(> .alpha-print-pages) > :not(.alpha-print-pages) { display: none !important; }
+  body > .alpha-print-pages { display: block !important; color-scheme: light; background: white; margin: 0; padding: 0; }
+}

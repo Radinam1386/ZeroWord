@@ -1,5 +1,15 @@
 # PDF and printing qualification
 
+## Phase 5B browser print in the Developer Alpha
+
+ZeroWord now exposes fixed-sheet print through an **Experimental print preview**. A page may exist as a layout box before the engine builds its paint. Preparation reveals each missing page, freezes its actual content, retains local image bytes across viewport changes, preserves the DOCX paper size independently of editor zoom, and restores the on-screen viewport. A failed image decode or missing page stops preparation before printing. [Alpha print surface](../../src/editor/AlphaPrint.tsx) · [Shared fixed-sheet helper](../../src/editor/print-sheets.ts)
+
+Chrome 159 produced all 18 expected sheets across six outputs, including custom portrait with author-created PAGE/NUMPAGES, a 3-sheet A4 handover, its 4-sheet landscape revision, a 2-sheet landscape Letter memorandum, a one-sheet academic report and a six-sheet equipment register. Geometry remained within 1 pt of the requested sizes. The two extractors found body text, the running furniture and English probes. Poppler's raster of the handover showed the RTL table, PNG diagram, visible Vazirmatn shaping and both running regions. Poppler reports the used Vazirmatn and Latin faces as embedded subsets. [Phase 5B results and reproduction](../engineering/phase-5b-review.md) · [Two-extractor verifier](../../tests/verify-alpha-phase5b-pdf.py)
+
+The extractors still disagree. pypdf failed the exact Persian handover title search and returned the English parenthetical phrase. Poppler recovered the title and displaced a parenthesis around `GW-42 (West Wing)`. Visual shaping and selectable text therefore establish only a subset of the release requirements. Search, copy/paste and reading order for Persian remain a **public PDF release blocker**. Native Safari and Firefox PDF output still need separate verification.
+
+Keep the browser path experimental. The least invasive follow-up is to compare emitted Unicode spans and structure order using the same fixtures, including across page boundaries. A local LibreOffice comparator can test whether semantic extraction improves with matched fonts, with the existing risk of different pagination. A browser-local glyph-aware exporter would require verified access to shaped clusters and logical order before a tool or dependency is selected. The alternatives below remain open. No external conversion service is needed for Phase 5B.
+
 ## Phase 4 text layer experiment
 
 We produced 12 actual Chrome PDFs covering the one-page Persian academic report, three-page bilingual handover, six-page Persian register, and two-page landscape Letter memo. For each fixture the control used the Phase 3 fixed sheets, one variant moved the visual footer later in the clone's DOM, and one additionally supplied logical paragraph text as accessible labels. We compared page geometry, Poppler 60 dpi rasters, the tagged structure, and text from pypdf and Poppler. [Reproduction script](../../prototypes/docx-lab/phase4-pdf.mjs).
@@ -15,7 +25,7 @@ Persian logical order stayed defective. The handover title was assembled with it
 | Client-side WASM shaping and emission | High effort | HarfBuzz can shape glyphs and clusters, but the client must supply bidi order, Unicode mapping, tagged structure and PDF serialization. Extra payload and CPU on Safari need measurement. Existing OpenDoc WASM output failed the Persian fixture. [HarfBuzzJS](https://github.com/harfbuzz/harfbuzzjs) |
 | Optional local LibreOffice Writer companion | Medium packaging and integration effort | Local handling and tagged/PDF/UA options are available. Archived geometry differs on the register. Requires a separate desktop component, font inventory, and actual Mac fidelity/latency tests. [LibreOffice PDF CLI](https://help.libreoffice.org/latest/en-US/text/shared/guide/pdf_params.html?DbPAR=SHARED), [tagging](https://help.libreoffice.org/latest/en-US/text/shared/01/ref_pdf_export_general.html) |
 
-Retain fixed-sheet browser print in the lab. Adopting either a new PDF renderer or the local conversion companion would require a product decision. The separate EigenPal PDF exporter uses its Pro Evaluation license and stays outside the eligible choices.
+At Phase 4, fixed-sheet browser print stayed in the lab. Adopting either a new PDF renderer or the local conversion companion would require a product decision. The separate EigenPal PDF exporter uses its Pro Evaluation license and stays outside the eligible choices.
 
 ## Phase 3 browser print
 

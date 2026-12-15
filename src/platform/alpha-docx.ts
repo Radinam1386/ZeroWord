@@ -16,6 +16,7 @@ export function inspectAlphaDocx(bytes: ArrayBuffer) {
   const { zip, document, target } = readDocx(bytes);
   if (target !== 'word/document.xml' || document.namespaceURI !== word) throw new WorkspaceError('unsupported-docx');
 
+  let defaultPageRegions = true;
   for (const [path, entry] of Object.entries(zip)) {
     if (path.endsWith('/') && !entry.length) continue;
     if (!knownPart.test(path)) throw new WorkspaceError('unsupported-docx');
@@ -39,6 +40,11 @@ export function inspectAlphaDocx(bytes: ArrayBuffer) {
     if (!/^word\/(?:document|header\d*|footer\d*|settings)\.xml$/.test(path)) continue;
     const root = path === target ? document : parseXml(entry);
     const tags = (name: string) => Array.from(root.getElementsByTagNameNS(word, name));
+    if (['titlePg', 'evenAndOddHeaders'].some(name => tags(name).some(item =>
+      !/^(?:0|false|off)$/i.test(item.getAttributeNS(word, 'val') ?? '1'))) ||
+      [...tags('headerReference'), ...tags('footerReference')].some(item => item.getAttributeNS(word, 'type') !== 'default')) {
+      defaultPageRegions = false;
+    }
     if (unsupportedMarkup.some(name => tags(name).length) || tags('sectPr').length > 1 ||
         tags('documentProtection').some(item => !/^(?:0|false|off)$/i.test(item.getAttributeNS(word, 'enforcement') ?? '1')) ||
         tags('fldSimple').some(item => !allowedField.test((item.getAttributeNS(word, 'instr') ?? '').trim())) ||
@@ -49,4 +55,5 @@ export function inspectAlphaDocx(bytes: ArrayBuffer) {
       throw new WorkspaceError('unsupported-docx');
     }
   }
+  return { defaultPageRegions };
 }

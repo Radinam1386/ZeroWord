@@ -5,6 +5,7 @@ import { useLocale } from '../app/i18n';
 import { Button, IconButton, Modal } from '../ui/components';
 import { AlphaFind } from './AlphaFind';
 import { ColorDialog, FontDialog, ParagraphDialog, recentValues, rememberValue, StyleDialog } from './AlphaFormatting';
+import { FurnitureDistanceDialog, identifyPaper, measure, PageBreakDialog, PageSetupDialog, validPageSetup, type LayoutView } from './AlphaLayout';
 import { paperSizes } from './alpha-blank';
 
 const marks = [
@@ -139,13 +140,14 @@ export function useAlphaControlState(editor: Editor | null, engineHost: RefObjec
 
 type ControlProps = {
   engine: Editor; state: AlphaControlState; focus: () => void; report: (reason: string) => void;
-  fontSources: readonly FontSource[]; acceptFont: (source: FontSource) => void; inspector?: boolean;
+  view: LayoutView;
+  defaultPageRegions: boolean; fontSources: readonly FontSource[]; acceptFont: (source: FontSource) => void; inspector?: boolean;
 };
 type Choice = { label: string; command: EditorCommand; value?: string };
 
-export function AlphaControls({ engine, state, report, focus, fontSources, acceptFont, inspector = false }: ControlProps) {
+export function AlphaControls({ engine, state, report, focus, view, fontSources, acceptFont, defaultPageRegions, inspector = false }: ControlProps) {
   const { t } = useLocale();
-  const [dialog, setDialog] = useState<'find' | 'link' | 'font' | 'styles' | 'paragraph' | 'size' | 'spacing' | 'color' | 'highlight' | null>(null);
+  const [dialog, setDialog] = useState<'find' | 'link' | 'font' | 'styles' | 'paragraph' | 'size' | 'spacing' | 'color' | 'highlight' | 'page' | 'page-break' | 'furniture-spacing' | 'remove-furniture' | null>(null);
   const dialogSelection = useRef<ReturnType<Editor['retainSelection']>>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const pickerSelection = useRef<ReturnType<Editor['retainSelection']>>(null);
@@ -153,6 +155,10 @@ export function AlphaControls({ engine, state, report, focus, fontSources, accep
   const pickerRange = useRef<ReturnType<Editor['getSelectionRange']>>(null);
   const snapshot = state.snapshot;
   const format = snapshot?.formatting;
+  const setup = snapshot?.pageSetup;
+  const furniture = engine.getHeaderFooterState();
+  const editing = furniture?.editing;
+  const simpleFurniture = defaultPageRegions && !furniture?.titlePage && !furniture?.evenAndOddHeaders && (!furniture?.variant || furniture.variant === 'default');
   const mixed = format && 'mixedRunProperties' in format && Array.isArray(format.mixedRunProperties)
     ? format.mixedRunProperties : [];
 
@@ -200,6 +206,10 @@ export function AlphaControls({ engine, state, report, focus, fontSources, accep
   });
 
   function run(command: EditorCommand, returnFocus = true) {
+    if (command.type === 'setPageSetup' && setup && !validPageSetup(setup, command)) {
+      report(t('The paper is too small for these margins.', 'کاغذ برای این حاشیه‌ها کوچک است.'));
+      return false;
+    }
     const intended = dialogRange.current ?? pickerRange.current;
     const actual = engine.getSelectionRange();
     if (intended && (actual?.anchor.blockId !== intended.anchor.blockId || actual.anchor.offset !== intended.anchor.offset ||
@@ -275,21 +285,28 @@ export function AlphaControls({ engine, state, report, focus, fontSources, accep
       apply={value => run({ type: 'setMarkAttr', mark: 'characterSpacing', attr: 'val', value: Math.round(Number(value) * 20) }, false)}/>}
     {(dialog === 'color' || dialog === 'highlight') && <ColorDialog
       mode={dialog} engine={engine} format={format} close={closeDialog} run={run}/>}
+    {dialog === 'page' && setup && <PageSetupDialog setup={setup} view={view} run={run} focus={focus} close={closeDialog}/>}
+    {dialog === 'page-break' && <PageBreakDialog engine={engine} report={report} focus={focus} close={closeDialog}/>}
+    {dialog === 'furniture-spacing' && setup && <FurnitureDistanceDialog engine={engine} setup={setup} view={view} run={run} focus={focus} close={closeDialog}/>}
+    {dialog === 'remove-furniture' && editing && <Modal title={editing === 'header' ? t('Remove header', 'حذف سربرگ') : t('Remove footer', 'حذف پابرگ')}
+      description={t('Remove this region from every page. You can undo the change.', 'این بخش از همهٔ صفحه‌ها حذف می‌شود. می‌توانید تغییر را واگرد کنید.')}
+      close={closeDialog} closeLabel={t('Close', 'بستن')} restoreFocus={focus}>
+      <div className="modal-actions"><Button className="primary" onClick={() => {
+        if (run({ type: 'removeHeaderFooter', position: editing, variant: 'default' }, false)) closeDialog();
+      }}>{t('Remove', 'حذف')}</Button></div>
+    </Modal>}
     {dialog === 'link' && <LinkDialog close={closeDialog} run={run} focus={focus}/>}
   </>;
   const alignment = <div className="toolbar-group">
     {alignments.map(({ align, en, fa, Icon }) => commandButton(t(en, fa), { type: 'setAlignment', align }, <Icon size={16}/>, true))}
   </div>;
 
-  const setup = snapshot?.pageSetup;
-  const paper = setup
-    ? Object.entries(paperSizes).find(([, [a, b]]) => [setup.pageWidthTwips, setup.pageHeightTwips].includes(a) &&
-      [setup.pageWidthTwips, setup.pageHeightTwips].includes(b))?.[0]
-    : undefined;
-  const landscape = !!setup && setup.pageWidthTwips > setup.pageHeightTwips;
+  const paper = setup && identifyPaper(setup);
+  const landscape = setup?.orientation === 'landscape';
   const pageOptions: Choice[] = Object.entries(paperSizes).map(([label, [width, height]]) => ({
     label, value: label,
-    command: { type: 'setPageSetup', pageWidth: landscape ? height : width, pageHeight: landscape ? width : height },
+    command: { type: 'setPageSetup', pageWidth: landscape ? height : width, pageHeight: landscape ? width : height,
+      orientation: landscape ? 'landscape' : 'portrait' },
   }));
   const image = engine.getSelectedImage();
 
@@ -375,7 +392,8 @@ export function AlphaControls({ engine, state, report, focus, fontSources, accep
         ])}
       </section>
       <section className="inspector-section"><h3>{t('Page layout', 'چیدمان صفحه')}</h3>
-        {picker(t('Paper size', 'اندازهٔ کاغذ'), pageOptions, paper)}
+        {picker(t('Paper size', 'اندازهٔ کاغذ'), pageOptions, paper ?? '', setup ?
+          '\u2066' + measure(setup.pageWidthTwips, view.unit) + ' × ' + measure(setup.pageHeightTwips, view.unit) + ' ' + view.unit + '\u2069' : undefined)}
         {picker(t('Orientation', 'جهت صفحه'), [
           { label: t('Portrait', 'عمودی'), value: 'portrait', command: { type: 'setPageSetup', orientation: 'portrait' } },
           { label: t('Landscape', 'افقی'), value: 'landscape', command: { type: 'setPageSetup', orientation: 'landscape' } },
@@ -386,7 +404,46 @@ export function AlphaControls({ engine, state, report, focus, fontSources, accep
           command: { type: 'setPageSetup', marginTop: amount, marginRight: amount, marginBottom: amount, marginLeft: amount },
         })), setup && [720, 1440, 2160].includes(setup.marginsTwips.top) &&
           Object.values(setup.marginsTwips).every(value => value === setup.marginsTwips.top) ? String(setup.marginsTwips.top) : '')}
+        <Button className="secondary" disabled={!setup} onClick={() => openDialog('page')}>{t('Custom page setup…', 'تنظیم سفارشی صفحه…')}</Button>
+        <Button className="secondary" aria-pressed={view.rulers} onClick={view.toggleRulers}>
+          {view.rulers ? t('Hide rulers', 'پنهان کردن خط‌کش‌ها') : t('Show rulers', 'نمایش خط‌کش‌ها')}
+        </Button>
+        {!editing && <Button className="secondary" onClick={() => openDialog('page-break')}>
+          {t('Remove a page break…', 'حذف شکست صفحه…')}
+        </Button>}
+        <details className="alpha-pagination-settings">
+          <summary>{t('Paragraph pagination', 'صفحه‌بندی بند')}</summary>
+          {([
+            ['keepNext', t('Keep with next', 'همراه بند بعدی')],
+            ['keepLines', t('Keep lines together', 'نگه‌داشتن سطرهای بند')],
+            ['widowControl', t('Prevent widow and orphan lines', 'جلوگیری از سطر تنها')],
+          ] as const).map(([property, label]) => {
+            const active = format?.paragraphFlags?.[property];
+            const command = { type: 'setParagraphFormat', [property]: active !== true } as const;
+            return <Button key={property} className="secondary" disabled={!engine.can(command).ok}
+              aria-pressed={active === null ? 'mixed' : Boolean(active)}
+              onPointerDown={event => event.preventDefault()} onClick={() => run(command)}>{label}</Button>;
+          })}
+        </details>
       </section>
+      {simpleFurniture && <section className="inspector-section"><h3>{t('Headers and footers', 'سربرگ و پابرگ')}</h3>
+        <div className="toolbar-group alpha-inspector-tools">
+          <Button className="secondary" aria-pressed={editing === 'header'} onPointerDown={event => event.preventDefault()}
+            onClick={() => run({ type: 'editHeaderFooter', position: 'header', variant: 'default' })}>{t('Edit header', 'ویرایش سربرگ')}</Button>
+          <Button className="secondary" aria-pressed={editing === 'footer'} onPointerDown={event => event.preventDefault()}
+            onClick={() => run({ type: 'editHeaderFooter', position: 'footer', variant: 'default' })}>{t('Edit footer', 'ویرایش پابرگ')}</Button>
+        </div>
+        {editing && <>
+          <Button className="secondary" disabled={!setup} onClick={() => openDialog('furniture-spacing')}>{t('Header and footer spacing…', 'فاصلهٔ سربرگ و پابرگ…')}</Button>
+          {picker(t('Insert page field', 'درج فیلد صفحه'), [
+            { label: t('Page number', 'شمارهٔ صفحه'), command: { type: 'insertPageField', field: 'PAGE' } },
+            { label: t('Total pages', 'تعداد صفحه‌ها'), command: { type: 'insertPageField', field: 'NUMPAGES' } },
+            { label: t('Page X of Y', 'صفحهٔ فعلی از کل'), command: { type: 'insertPageField', field: 'PAGE_X_OF_Y' } },
+          ])}
+          <Button className="secondary" onClick={() => openDialog('remove-furniture')}>{editing === 'header' ? t('Remove header…', 'حذف سربرگ…') : t('Remove footer…', 'حذف پابرگ…')}</Button>
+        </>}
+      </section>
+      }
       {image && <section className="inspector-section"><h3>{t('Image size', 'اندازهٔ تصویر')}</h3>
         {picker(t('Resize selected image', 'تغییر اندازهٔ تصویر انتخاب‌شده'), [80, 120].map(percent => ({
           label: String(percent) + '%', command: {
@@ -449,6 +506,8 @@ export function AlphaControls({ engine, state, report, focus, fontSources, accep
       {picker(t('Selection', 'انتخاب'), [
         { label: t('Select all', 'انتخاب همه'), command: { type: 'selectAll' } },
       ])}
+      {editing && <Button className="secondary" onPointerDown={event => event.preventDefault()}
+        onClick={() => run({ type: 'exitHeaderFooter' })}>{editing === 'header' ? t('Done editing header', 'پایان ویرایش سربرگ') : t('Done editing footer', 'پایان ویرایش پابرگ')}</Button>}
       <IconButton label={t('Find and replace', 'یافتن و جایگزینی')} onClick={() => openDialog('find')}><Search size={16}/></IconButton>
     </div>
     {activeDialog}

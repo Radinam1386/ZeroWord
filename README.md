@@ -23,7 +23,7 @@ npm run build:alpha
 npm run preview:alpha
 ```
 
-Open [ZeroWord Developer Alpha](http://127.0.0.1:4188/) and choose **New document** or **Open Alpha sample**. See the [Phase 5A review](docs/engineering/phase-5a-review.md), [Phase 4.1 validation](docs/engineering/phase-4.1-review.md), and [macOS testing checklist](docs/engineering/manual-alpha-testing.md).
+Open [ZeroWord Developer Alpha](http://127.0.0.1:4188/) and choose **New document** or **Open Alpha sample**. See the [Phase 5B review](docs/engineering/phase-5b-review.md), [Phase 5A review](docs/engineering/phase-5a-review.md), [Phase 4.1 validation](docs/engineering/phase-4.1-review.md), and [macOS testing checklist](docs/engineering/manual-alpha-testing.md).
 
 - [Phase 2 review and screenshots](docs/engineering/phase-2-review.md)
 - [Application structure](docs/engineering/application-foundation.md)

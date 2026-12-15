@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { ArrowDownToLine, ChevronDown, ChevronUp, FileText, Save } from 'lucide-react';
+import { ArrowDownToLine, ChevronDown, ChevronUp, FileText, Printer, Save } from 'lucide-react';
 import { ContextMenuItem, ContextMenuStart, DocxEditor, DocxEditorContextMenu, useOpenFailure, type DocxEditorRef } from '@docx-editor.dev/react';
 import type { Editor as Engine, FontSource } from '@docx-editor.dev/core';
 import { createFontSource } from '@docx-editor.dev/core/editor';
@@ -14,6 +14,9 @@ import { workspace } from '../storage/workspace';
 import { Button, IconButton } from '../ui/components';
 import Editor, { type EditorProps } from './Editor';
 import { AlphaControls, type AlphaControlState, useAlphaControlState } from './alpha-controls';
+import type { LayoutUnit } from './AlphaLayout';
+import { AlphaPrintPreview, PagePreviewList } from './AlphaPrint';
+import { AlphaRulers, useFitPage } from './AlphaRulers';
 import { readLocalFonts } from './alpha-fonts';
 import { textActions } from './AlphaFormatting';
 import { serializeEditor, useAlphaSave } from './useAlphaSave';
@@ -25,6 +28,7 @@ type Props = EditorProps & {
 type Source = Awaited<ReturnType<typeof workspace.editingSource>> & {
   fonts: Awaited<ReturnType<typeof loadFont>>;
   localFonts: readonly FontSource[];
+  defaultPageRegions: boolean;
 };
 let font: ReturnType<typeof loadFont> | undefined;
 
@@ -53,10 +57,10 @@ export default function AlphaEditor(props: Props) {
     const pending = workspace.editingSource(props.record.id);
     // Inspect before exposing any original bytes to the editor.
     void pending.then(async input => {
-      inspectAlphaDocx(input.bytes);
+      const { defaultPageRegions } = inspectAlphaDocx(input.bytes);
       font ??= loadFont().catch(error => { font = undefined; throw error; });
       const [fonts, localFonts] = await Promise.all([font, readLocalFonts().catch(() => [])]);
-      if (alive) setSource({ ...input, fonts, localFonts });
+      if (alive) setSource({ ...input, fonts, localFonts, defaultPageRegions });
     }).catch(error => { if (alive) setFailure(error); });
     return () => { alive = false; };
   }, [props.record.id, props.record.trashedAt, source]);
@@ -79,6 +83,10 @@ function EditCopy(props: Props & { source: Source }) {
   const ref = useRef<DocxEditorRef>(null);
   const engineHost = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<Engine | null>(null);
+  const [rulers, setRulers] = useState(false);
+  const [unit, setUnit] = useState<LayoutUnit>('mm');
+  const [fitPage, setFitPage] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const [fontSources, setFontSources] = useState(source.localFonts);
   const fonts = useMemo(() => ({ sources: [...fontSources, ...source.fonts.sources] }), [fontSources, source.fonts]);
   function acceptFont(source: FontSource) {
@@ -91,18 +99,27 @@ function EditCopy(props: Props & { source: Source }) {
   const [recovering, setRecovering] = useState(false);
   const [hasPrevious, setHasPrevious] = useState(false);
   const state = useAlphaControlState(engine, engineHost);
+  useFitPage(engine, engineHost, state.snapshot?.pageSetup, fitPage);
   const focus = () => ref.current?.focus();
+  const enabled = state.snapshot?.editable && state.snapshot.page.total > 0 && !failedToOpen;
 
   useEffect(() => {
     if (!engine) return;
     const key = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== 's') return;
-      event.preventDefault();
-      if (!event.repeat) void save.save(true);
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      const shortcut = event.key.toLowerCase();
+      if (shortcut === 's') {
+        event.preventDefault();
+        if (!event.repeat) void save.save(true);
+      }
+      if (shortcut === 'p' && enabled && !event.shiftKey) {
+        event.preventDefault();
+        if (!printing && !event.repeat) setPrinting(true);
+      }
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [engine, save.save]);
+  }, [enabled, engine, printing, save.save]);
   useEffect(() => {
     let active = true;
     void workspace.db.recovery.get(record.id).then(
@@ -146,7 +163,6 @@ function EditCopy(props: Props & { source: Source }) {
     conflict: t('Revision conflict', 'تعارض نسخه‌ها'),
     failed: t('Save failed', 'ذخیره ناموفق بود'),
   };
-  const enabled = state.snapshot?.editable && state.snapshot.page.total > 0 && !failedToOpen;
   useEffect(() => {
     if (!engine || !enabled) return;
     editorCommands.current = () => textActions(t).filter(action => engine.can(action.command).ok).map(action => ({
@@ -160,6 +176,8 @@ function EditCopy(props: Props & { source: Source }) {
     return () => { editorCommands.current = null; };
   }, [enabled, engine, editorCommands, t]);
   const statistics = state.selectedStatistics ?? state.statistics;
+  const zoomPresets = [60, 75, 85, 100, 110, 125, 140, 160];
+  const zoomPercent = Math.round((state.snapshot?.zoom ?? 1) * 100);
   const status = <div className="alpha-status">
     <div className="status-counts">
       {state.snapshot?.page.total ? <span>{t('Page', 'صفحه')} {number(state.snapshot.page.current)} / {number(state.snapshot.page.total)}</span> : null}
@@ -176,19 +194,27 @@ function EditCopy(props: Props & { source: Source }) {
           ? t('Read-only', 'فقط‌خواندنی') : t('Opening…', 'در حال باز کردن…'))}
     </span>
     {engine && state.snapshot && <label className="select-shell alpha-zoom"><span className="sr-only">{t('Zoom', 'بزرگ‌نمایی')}</span>
-      <select value={state.snapshot.zoomMode?.type === 'fit' ? 'fit' : String(Math.round(state.snapshot.zoom * 100))}
+      <select value={fitPage ? 'page' : state.snapshot.zoomMode?.type === 'fit' ? 'fit' : String(zoomPercent)}
         onChange={event => {
           const value = event.currentTarget.value;
+          setFitPage(value === 'page');
+          if (value === 'page') return;
           const result = value === 'fit' ? engine.setZoomMode('auto') : engine.setZoom(Number(value) / 100);
           setCommandError(result.ok ? '' : result.reason ?? t('Could not change zoom.', 'بزرگ‌نمایی تغییر نکرد.'));
         }}>
         <option value="fit">{t('Fit width', 'متناسب با عرض')}</option>
-        {[60, 75, 85, 100, 110, 125, 140, 160].map(value => <option key={value} value={value}>{number(value)}%</option>)}
+        <option value="page">{t('Fit page', 'نمای کامل صفحه')}</option>
+        {!fitPage && state.snapshot.zoomMode?.type !== 'fit' && !zoomPresets.includes(zoomPercent) &&
+          <option value={zoomPercent}>{number(zoomPercent)}%</option>}
+        {zoomPresets.map(value => <option key={value} value={value}>
+          {value === 100 ? t('Actual size (100%)', 'اندازهٔ واقعی (۱۰۰٪)') : number(value) + '%'}
+        </option>)}
       </select>
     </label>}
   </div>;
 
-  const controls = engine && enabled ? { engine, state, report: setCommandError, focus, fontSources, acceptFont } : null;
+  const view = { unit, setUnit, rulers, toggleRulers: () => setRulers(previous => !previous) };
+  const controls = engine && enabled ? { engine, state, report: setCommandError, focus, view, fontSources, acceptFont, defaultPageRegions: source.defaultPageRegions } : null;
   const menuLabels: Record<string, string> = {
     'contextMenu.ariaLabel': t('Document context menu', 'منوی متن سند'),
     'contextMenu.cut': t('Cut', 'برش'),
@@ -201,7 +227,20 @@ function EditCopy(props: Props & { source: Source }) {
     'contextMenu.selectAll': t('Select all', 'انتخاب همه'),
   };
   const canvas = <>
-    <div className="alpha-engine" dir="ltr" ref={engineHost}>
+    {engine && printing && <AlphaPrintPreview engine={engine} host={engineHost} close={() => setPrinting(false)}/>}
+    <div className={rulers ? "alpha-engine alpha-engine-rulers" : "alpha-engine"} dir="ltr" ref={engineHost}
+      onDoubleClickCapture={event => {
+        if (!source.defaultPageRegions &&
+          event.target instanceof Element && event.target.closest('[data-docx-hf]')) {
+          event.stopPropagation();
+          event.preventDefault();
+        }
+      }}
+      onKeyDownCapture={event => {
+        if (fitPage && (event.metaKey || event.ctrlKey) && !event.altKey && ['+', '=', '-', '_', '0'].includes(event.key)) {
+          setFitPage(false);
+        }
+      }}>
       <DocxEditor ref={ref} document={source.bytes} fonts={fonts} chrome={false} openFailure={false}
         popups={{ contextMenu: props => <DocxEditorContextMenu {...props}
           t={key => menuLabels[key] ?? (key === 'contextMenu.copyFormattingShortcut' ? '' : props.t?.(key) ?? key)}>
@@ -221,6 +260,7 @@ function EditCopy(props: Props & { source: Source }) {
         onChange={change => { if (!change.source) save.edited(); }}>
         <OpenFailure report={() => setFailedToOpen(true)}/>
       </DocxEditor>
+      {rulers && engine && state.snapshot && <AlphaRulers engine={engine} host={engineHost} snapshot={state.snapshot} unit={unit}/>}
     </div>
     {(failedToOpen || (engine && state.snapshot && !state.snapshot.editable)) &&
       <div className="alpha-notice" role="alert">{t('This copy could not be opened for editing. Download the original from the toolbar.',
@@ -237,9 +277,11 @@ function EditCopy(props: Props & { source: Source }) {
         </Button>
       </section>}
     </>,
-    outline: <AlphaOutline state={state} engine={engine}/>,
+    outline: <AlphaOutline state={state} engine={engine} host={engineHost}/>,
     status,
-    actions: <><IconButton label={t('Save Alpha revision', 'ذخیرهٔ نسخهٔ آلفا')}
+    actions: <><IconButton label={t('Print preview', 'پیش‌نمایش چاپ')} disabled={!enabled}
+      onClick={() => setPrinting(true)}><Printer size={16}/></IconButton>
+      <IconButton label={t('Save Alpha revision', 'ذخیرهٔ نسخهٔ آلفا')}
       disabled={!enabled || save.status === 'saving' || save.status === 'conflict'}
       onClick={() => { setCommandError(''); void save.save(true); }}><Save size={16}/></IconButton>
       <IconButton label={t('Download edited DOCX copy', 'دانلود کپی ویرایش‌شدهٔ DOCX')}
@@ -248,7 +290,9 @@ function EditCopy(props: Props & { source: Source }) {
   }}/>;
 }
 
-function AlphaOutline({ state, engine }: { state: AlphaControlState; engine: Engine | null }) {
+function AlphaOutline({ state, engine, host }: {
+  state: AlphaControlState; engine: Engine | null; host: RefObject<HTMLDivElement | null>;
+}) {
   const { t, number } = useLocale();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const page = state.snapshot?.page;
@@ -289,6 +333,8 @@ function AlphaOutline({ state, engine }: { state: AlphaControlState; engine: Eng
           <option value={index + 1} key={index}>{t('Page', 'صفحه')} {number(index + 1)}</option>)}
       </select>
     </label> : null}
+    {engine && page && state.snapshot && <PagePreviewList engine={engine} host={host}
+      current={page.current} total={page.total} revision={engine.getDocumentHandle().revision} zoom={state.snapshot.zoom}/>}
     {tree.length ? renderBranch(tree) : <p>{t('Headings appear here.', 'سرفصل‌ها اینجا ظاهر می‌شوند.')}</p>}
   </>;
 }

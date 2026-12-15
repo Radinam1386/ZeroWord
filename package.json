@@ -17,7 +17,8 @@
     "preview:alpha": "vite preview --mode alpha --outDir dist-alpha --host 127.0.0.1 --port 4188 --strictPort",
     "test:alpha": "node tests/alpha.mjs",
     "test:alpha:stabilization": "node tests/alpha-stabilization.mjs",
-    "test:alpha:phase5a": "node tests/alpha-phase5a.mjs"
+    "test:alpha:phase5a": "node tests/alpha-phase5a.mjs",
+    "test:alpha:phase5b": "node tests/alpha-phase5b.mjs"
   },
   "dependencies": {
     "@docx-editor.dev/core": "2.43.0",

@@ -10,6 +10,7 @@ const server = await serve('dist-alpha');
 const browser = await chromium.launch({ channel: 'chrome' });
 const protocol = await browser.newBrowserCDPSession();
 const rows = [];
+const layoutOnly = process.env.ZEROWORD_ALPHA_LAYOUT_PERF === '1';
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 async function rss() {
   const { processInfo } = await protocol.send('SystemInfo.getProcessInfo');
@@ -39,6 +40,67 @@ try {
         const pagination = tab.waitForFunction(count =>
           document.querySelectorAll('.alpha-page-picker select option').length === count, pages)
           .then(() => performance.now() - opened);
+        if (layoutOnly) {
+          const selectors = {
+            viewport: '.alpha-engine > .docx-editor-one-surface__viewport',
+            sheets: '.alpha-engine .docx-page[data-page-index]',
+          };
+          const before = await pagination;
+          await tab.getByRole('combobox', { name: 'Zoom', exact: true }).selectOption('75');
+          await tab.waitForFunction(selectors => {
+            const rect = document.querySelector(selectors.sheets)?.getBoundingClientRect();
+            return rect && Math.abs(rect.width - 595.3) < 2;
+          }, selectors);
+          await tab.getByRole('combobox', { name: 'Orientation', exact: true }).evaluate(control => {
+            window.setupStarted = performance.now();
+            control.value = 'landscape';
+            control.dispatchEvent(new Event('change', { bubbles: true }));
+          });
+          await tab.waitForFunction(selectors => {
+            const sheets = document.querySelectorAll(selectors.sheets);
+            const first = sheets[0]?.getBoundingClientRect();
+            const last = sheets[sheets.length - 1]?.getBoundingClientRect();
+            return first && last && first.width > first.height && last.width > last.height;
+          }, selectors);
+          const layoutMs = await tab.evaluate(() => performance.now() - window.setupStarted);
+          await tab.getByText('Page previews', { exact: true }).click();
+          const scroller = tab.locator(selectors.viewport);
+          const metrics = await scroller.evaluate(async (element, selector) => {
+            const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+            element.scrollTop = 0;
+            await frame();
+            const max = element.scrollHeight - element.clientHeight;
+            const durations = [];
+            for (let index = 1; index <= 18; index++) {
+              const start = performance.now();
+              element.scrollTop = max * index / 18;
+              await frame();
+              await frame();
+              durations.push(performance.now() - start);
+            }
+            const list = element.querySelectorAll(selector.replace('.alpha-engine ', ''));
+            const tail = list[list.length - 1].getBoundingClientRect();
+            return {
+              afterPages: list.length,
+              worstTwoFrameMs: Math.max(...durations),
+              meanTwoFrameMs: durations.reduce((sum, duration) => sum + duration, 0) / durations.length,
+              tailVisible: tail.bottom <= element.getBoundingClientRect().bottom + 2 && tail.bottom > element.getBoundingClientRect().top,
+            };
+          }, selectors.sheets);
+          if (!metrics.tailVisible) throw new Error('The reflowed last page is clipped.');
+          const picker = tab.getByRole('combobox', { name: 'Go to page', exact: true });
+          const navigation = performance.now();
+          await picker.selectOption('1');
+          await tab.waitForFunction(selectors => document.querySelector(selectors.viewport).scrollTop < 50, selectors);
+          const jumpToFirstMs = performance.now() - navigation;
+          const row = { version: browser.version(), pages, trial, openMs, paginationMs: before,
+            layoutMs, jumpToFirstMs, ...metrics };
+          rows.push(row);
+          console.log(JSON.stringify(row));
+          await mkdir(out, { recursive: true });
+          await writeFile(resolve(out, 'alpha-layout-performance.json'), JSON.stringify(rows, null, 2) + '\n');
+          continue;
+        }
         const timing = await tab.evaluate(() => performance.getEntriesByType('resource')
           .filter(entry => /\/AlphaEditor-.*\.js$/.test(entry.name)).map(entry => entry.duration));
         await surface.focus();
