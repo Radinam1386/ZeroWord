@@ -6,7 +6,7 @@ export default defineConfig(({ mode, isPreview }) => {
   if (mode !== 'alpha' || isPreview) return { base: './' };
   const core = resolve(process.env.ZEROWORD_EIGEN_BUILD ?? '.zeroword-engine/2.43.0/packages/core/dist');
   if (!existsSync(resolve(core, 'editor.css')) ||
-      (!process.env.ZEROWORD_EIGEN_BUILD && !existsSync(resolve(core, 'zeroword-phase-4.1')))) {
+      (!process.env.ZEROWORD_EIGEN_BUILD && !existsSync(resolve(core, 'zeroword-phase-5a')))) {
     throw new Error('Run npm run setup:alpha to build the pinned editor.');
   }
   return {

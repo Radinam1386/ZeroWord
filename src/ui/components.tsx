@@ -36,12 +36,20 @@ export function Menu({ label, trigger, items, direction, text = false }: { label
   </Dropdown.Root>;
 }
 
-export function Modal({ title, description, close, closeLabel, children, tone = '' }: { title: string; description: string; close: () => void; closeLabel: string; children: ReactNode; tone?: string }) {
+export function Modal({ title, description, close, closeLabel, children, restoreFocus, tone = '' }: {
+  title: string; description: string; close: () => void; closeLabel: string; children: ReactNode; tone?: string;
+  restoreFocus?: () => void;
+}) {
   const returnFocus = useRef(document.activeElement);
   return <Dialog.Root open onOpenChange={open => { if (!open) close(); }}>
     <Dialog.Portal>
       <Dialog.Overlay className="modal-overlay" />
       <Dialog.Content className={'modal ' + tone} onCloseAutoFocus={event => {
+        if (restoreFocus) {
+          event.preventDefault();
+          restoreFocus();
+          return;
+        }
         const previous = returnFocus.current;
         if (previous instanceof HTMLElement && previous.isConnected && !previous.closest('[hidden]')) {
           event.preventDefault();

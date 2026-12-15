@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowDownToLine, FileText, FolderClosed, Search, Settings2, Upload } from 'lucide-react';
+import { ArrowDownToLine, FileText, FolderClosed, Search, Settings2, Type, Upload } from 'lucide-react';
 import type { DocumentRecord, Folder, Snapshot, Workspace } from '../storage/model';
 import { documentLink, library, settingsLink } from './route';
 import { useLocale } from './i18n';
@@ -11,6 +11,8 @@ export type DialogState =
   | { kind: 'restore'; snapshot: Snapshot }
   | { kind: 'new-document' }
   | { kind: 'command' | 'shortcuts' };
+
+export type EditorPaletteAction = { label: string; invoke: () => void };
 
 type Props = {
   state: DialogState;
@@ -28,10 +30,11 @@ type Props = {
   startDocument?: () => void;
   createDocument?: (name: string) => void;
   openSample?: () => void;
+  editorCommands?: readonly EditorPaletteAction[];
   backup: () => void;
 };
 
-export function Dialogs({ state, data, close, busy, problem, saveFolder, rename, move, remove, restore, openFiles, startFolder, startDocument, createDocument, openSample, backup }: Props) {
+export function Dialogs({ state, data, close, busy, problem, saveFolder, rename, move, remove, restore, openFiles, startFolder, startDocument, createDocument, openSample, editorCommands, backup }: Props) {
   const { t, number } = useLocale();
   const editing = state.kind === 'folder' ? state.folder?.name ?? '' : state.kind === 'rename' ? state.record.name : '';
   const [name, setName] = useState(editing);
@@ -102,11 +105,19 @@ export function Dialogs({ state, data, close, busy, problem, saveFolder, rename,
         <dl className="shortcut-list">
           <div><dt>{t('Command palette', 'فرمان‌ها')}</dt><dd><kbd>⌘ / Ctrl + K</kbd></dd></div>
           <div><dt>{t('Import DOCX', 'وارد کردن DOCX')}</dt><dd><kbd>⌘ / Ctrl + O</kbd></dd></div>
+          {!!editorCommands?.length && <>
+            <div><dt>{t('Find in document', 'یافتن در سند')}</dt><dd><kbd>⌘ / Ctrl + F</kbd></dd></div>
+            <div><dt>{t('Save Alpha revision', 'ذخیرهٔ نسخهٔ آلفا')}</dt><dd><kbd>⌘ / Ctrl + S</kbd></dd></div>
+            <div><dt>{t('Bold / italic / underline', 'ضخیم / مورب / زیرخط')}</dt><dd><kbd>⌘ / Ctrl + B / I / U</kbd></dd></div>
+          </>}
           <div><dt>{t('Close menu or dialog', 'بستن منو یا پنجره')}</dt><dd><kbd>Esc</kbd></dd></div>
         </dl>
       </Modal>;
     case 'command': {
       const commands = [
+        ...(editorCommands ?? []).map(action => ({
+          label: action.label, icon: <Type size={17}/>, invoke: () => { close(); action.invoke(); },
+        })),
         ...(startDocument ? [{ label: t('New document', 'سند جدید'), icon: <FileText size={17}/>, invoke: startDocument }] : []),
         ...(openSample ? [{ label: t('Open Alpha sample', 'باز کردن نمونهٔ آلفا'), icon: <FileText size={17}/>, invoke: () => { close(); openSample(); } }] : []),
         { label: t('Import DOCX', 'وارد کردن DOCX'), icon: <Upload size={17}/>, invoke: () => { close(); openFiles(); } },

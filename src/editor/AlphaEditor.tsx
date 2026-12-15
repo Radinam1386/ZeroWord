@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
-import { ArrowDownToLine, FileText, Save } from 'lucide-react';
-import { DocxEditor, useOpenFailure, type DocxEditorRef } from '@docx-editor.dev/react';
-import type { Editor as Engine } from '@docx-editor.dev/core';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { ArrowDownToLine, ChevronDown, ChevronUp, FileText, Save } from 'lucide-react';
+import { ContextMenuItem, ContextMenuStart, DocxEditor, DocxEditorContextMenu, useOpenFailure, type DocxEditorRef } from '@docx-editor.dev/react';
+import type { Editor as Engine, FontSource } from '@docx-editor.dev/core';
 import { createFontSource } from '@docx-editor.dev/core/editor';
 import '@docx-editor.dev/core/styles/editor.css';
 import './alpha.css';
 import { errorMessage, useLocale } from '../app/i18n';
+import type { EditorPaletteAction } from '../app/Dialogs';
 import { documentLink, library } from '../app/route';
 import { inspectAlphaDocx } from '../platform/alpha-docx';
 import { DOCX_TYPE, download } from '../platform/files';
@@ -13,10 +14,18 @@ import { workspace } from '../storage/workspace';
 import { Button, IconButton } from '../ui/components';
 import Editor, { type EditorProps } from './Editor';
 import { AlphaControls, type AlphaControlState, useAlphaControlState } from './alpha-controls';
+import { readLocalFonts } from './alpha-fonts';
+import { textActions } from './AlphaFormatting';
 import { serializeEditor, useAlphaSave } from './useAlphaSave';
 
-type Props = EditorProps & { allowLeave: RefObject<(() => boolean) | null> };
-type Source = Awaited<ReturnType<typeof workspace.editingSource>>;
+type Props = EditorProps & {
+  allowLeave: RefObject<(() => boolean) | null>;
+  editorCommands: RefObject<(() => readonly EditorPaletteAction[]) | null>;
+};
+type Source = Awaited<ReturnType<typeof workspace.editingSource>> & {
+  fonts: Awaited<ReturnType<typeof loadFont>>;
+  localFonts: readonly FontSource[];
+};
 let font: ReturnType<typeof loadFont> | undefined;
 
 async function loadFont() {
@@ -35,7 +44,7 @@ function OpenFailure({ report }: { report: (error: Error) => void }) {
 
 export default function AlphaEditor(props: Props) {
   const { t } = useLocale();
-  const [source, setSource] = useState<(Source & { fonts: Awaited<ReturnType<typeof loadFont>> }) | null>(null);
+  const [source, setSource] = useState<Source | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
   useEffect(() => {
     if (source || props.record.trashedAt) return;
@@ -46,8 +55,8 @@ export default function AlphaEditor(props: Props) {
     void pending.then(async input => {
       inspectAlphaDocx(input.bytes);
       font ??= loadFont().catch(error => { font = undefined; throw error; });
-      const fonts = await font;
-      if (alive) setSource({ ...input, fonts });
+      const [fonts, localFonts] = await Promise.all([font, readLocalFonts().catch(() => [])]);
+      if (alive) setSource({ ...input, fonts, localFonts });
     }).catch(error => { if (alive) setFailure(error); });
     return () => { alive = false; };
   }, [props.record.id, props.record.trashedAt, source]);
@@ -64,12 +73,17 @@ export default function AlphaEditor(props: Props) {
   </div></div> }}/>;
 }
 
-function EditCopy(props: Props & { source: Source & { fonts: Awaited<ReturnType<typeof loadFont>> } }) {
+function EditCopy(props: Props & { source: Source }) {
   const { t, number } = useLocale();
-  const { source, record, allowLeave, preferences } = props;
+  const { source, record, allowLeave, preferences, editorCommands } = props;
   const ref = useRef<DocxEditorRef>(null);
   const engineHost = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<Engine | null>(null);
+  const [fontSources, setFontSources] = useState(source.localFonts);
+  const fonts = useMemo(() => ({ sources: [...fontSources, ...source.fonts.sources] }), [fontSources, source.fonts]);
+  function acceptFont(source: FontSource) {
+    setFontSources(previous => [...previous.filter(face => face.id !== source.id), source]);
+  }
   const [failedToOpen, setFailedToOpen] = useState(false);
   const [commandError, setCommandError] = useState('');
   const [exporting, setExporting] = useState(false);
@@ -133,11 +147,28 @@ function EditCopy(props: Props & { source: Source & { fonts: Awaited<ReturnType<
     failed: t('Save failed', 'ذخیره ناموفق بود'),
   };
   const enabled = state.snapshot?.editable && state.snapshot.page.total > 0 && !failedToOpen;
+  useEffect(() => {
+    if (!engine || !enabled) return;
+    editorCommands.current = () => textActions(t).filter(action => engine.can(action.command).ok).map(action => ({
+      label: action.label,
+      invoke: () => {
+        const result = engine.exec(action.command);
+        setCommandError(result.ok ? '' : result.reason ?? t('The editor could not complete this action.', 'ویرایشگر نتوانست این کار را انجام دهد.'));
+        requestAnimationFrame(() => { engine.focus(); });
+      },
+    }));
+    return () => { editorCommands.current = null; };
+  }, [enabled, engine, editorCommands, t]);
+  const statistics = state.selectedStatistics ?? state.statistics;
   const status = <div className="alpha-status">
     <div className="status-counts">
       {state.snapshot?.page.total ? <span>{t('Page', 'صفحه')} {number(state.snapshot.page.current)} / {number(state.snapshot.page.total)}</span> : null}
-      {state.statistics && <><span>{number(state.statistics.words)} {t('words', 'واژه')}</span>
-        <span>{number(state.statistics.characters)} {t('characters', 'نویسه')}</span></>}
+      {statistics && <><span>{number(statistics.words)} {state.selectedStatistics
+        ? t(statistics.words === 1 ? 'word selected' : 'words selected', 'واژهٔ انتخاب‌شده')
+        : t(statistics.words === 1 ? 'word' : 'words', 'واژه')}</span>
+        <span>{number(statistics.characters)} {state.selectedStatistics
+          ? t(statistics.characters === 1 ? 'character selected' : 'characters selected', 'نویسهٔ انتخاب‌شده')
+          : t(statistics.characters === 1 ? 'character' : 'characters', 'نویسه')}</span></>}
     </div>
     <span role={save.message || commandError ? 'alert' : 'status'} data-save-state={save.status}>
       {commandError || (save.message ? statusLabels[save.status] + '. ' + save.message
@@ -157,10 +188,31 @@ function EditCopy(props: Props & { source: Source & { fonts: Awaited<ReturnType<
     </label>}
   </div>;
 
-  const controls = engine && enabled ? { engine, state, report: setCommandError, focus } : null;
+  const controls = engine && enabled ? { engine, state, report: setCommandError, focus, fontSources, acceptFont } : null;
+  const menuLabels: Record<string, string> = {
+    'contextMenu.ariaLabel': t('Document context menu', 'منوی متن سند'),
+    'contextMenu.cut': t('Cut', 'برش'),
+    'contextMenu.copy': t('Copy', 'کپی'),
+    'contextMenu.paste': t('Paste', 'چسباندن'),
+    'contextMenu.pasteWithoutFormatting': t('Paste without formatting', 'چسباندن بدون قالب‌بندی'),
+    'contextMenu.copyFormatting': t('Copy formatting', 'کپی قالب‌بندی'),
+    'contextMenu.pasteFormatting': t('Paste formatting', 'چسباندن قالب‌بندی'),
+    'contextMenu.delete': t('Delete', 'حذف'),
+    'contextMenu.selectAll': t('Select all', 'انتخاب همه'),
+  };
   const canvas = <>
     <div className="alpha-engine" dir="ltr" ref={engineHost}>
-      <DocxEditor ref={ref} document={source.bytes} fonts={source.fonts} chrome={false} openFailure={false}
+      <DocxEditor ref={ref} document={source.bytes} fonts={fonts} chrome={false} openFailure={false}
+        popups={{ contextMenu: props => <DocxEditorContextMenu {...props}
+          t={key => menuLabels[key] ?? (key === 'contextMenu.copyFormattingShortcut' ? '' : props.t?.(key) ?? key)}>
+          {engine && state.selectedStatistics && <ContextMenuStart>
+            {textActions(t).slice(0, 4).map(({ label, command }) =>
+              <ContextMenuItem key={label} label={label} disabled={!engine.can(command).ok} onSelect={() => {
+                const result = engine.exec(command);
+                setCommandError(result.ok ? '' : result.reason ?? t('The editor could not complete this action.', 'ویرایشگر نتوانست این کار را انجام دهد.'));
+              }}/>)}
+          </ContextMenuStart>}
+        </DocxEditorContextMenu> }}
         onReady={ready => {
           ready.setZoomMode('auto');
           if (preferences.zoom !== 100) ready.setZoom(preferences.zoom / 100);
@@ -198,7 +250,37 @@ function EditCopy(props: Props & { source: Source & { fonts: Awaited<ReturnType<
 
 function AlphaOutline({ state, engine }: { state: AlphaControlState; engine: Engine | null }) {
   const { t, number } = useLocale();
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const page = state.snapshot?.page;
+  const tree = useMemo(() => buildOutline(state.outline), [state.outline]);
+
+  function navigate(blockId: string) {
+    if (!engine) return;
+    const point = { blockId, offset: 0 };
+    const result = engine.exec({ type: 'setSelection', range: { anchor: point, head: point } });
+    if (result.ok) engine.scrollToBlock(blockId);
+  }
+
+  function renderBranch(branch: readonly OutlineNode[]) {
+    return <ol className="alpha-outline">
+      {branch.map(({ blockId, text, children }) => {
+        const expanded = !collapsed.has(blockId);
+        return <li key={blockId}>
+          <div className="alpha-outline-row">
+            {children.length > 0 && <IconButton label={(expanded ? t('Collapse ', 'جمع کردن ') : t('Expand ', 'باز کردن ')) + text}
+              aria-expanded={expanded} onClick={() => setCollapsed(previous => {
+                const next = new Set(previous);
+                if (expanded) next.add(blockId); else next.delete(blockId);
+                return next;
+              })}>{expanded ? <ChevronDown size={13}/> : <ChevronUp size={13}/>}</IconButton>}
+            <Button className="alpha-outline-heading" aria-current={state.activeHeading === blockId ? 'location' : undefined}
+              onClick={() => navigate(blockId)}><bdi>{text}</bdi></Button>
+          </div>
+          {expanded && children.length > 0 && renderBranch(children)}
+        </li>;
+      })}
+    </ol>;
+  }
   return <>
     {page?.total ? <label className="select-shell alpha-page-picker">
       <span className="sr-only">{t('Go to page', 'رفتن به صفحه')}</span>
@@ -207,10 +289,20 @@ function AlphaOutline({ state, engine }: { state: AlphaControlState; engine: Eng
           <option value={index + 1} key={index}>{t('Page', 'صفحه')} {number(index + 1)}</option>)}
       </select>
     </label> : null}
-    {state.outline.length ? <ol className="alpha-outline">
-      {state.outline.map(heading => <li key={heading.blockId} style={{ paddingInlineStart: Math.min(heading.level, 5) * 6 }}>
-        <Button onClick={() => engine?.scrollToBlock(heading.blockId)}><bdi>{heading.text}</bdi></Button>
-      </li>)}
-    </ol> : <p>{t('Headings appear here.', 'سرفصل‌ها اینجا ظاهر می‌شوند.')}</p>}
+    {tree.length ? renderBranch(tree) : <p>{t('Headings appear here.', 'سرفصل‌ها اینجا ظاهر می‌شوند.')}</p>}
   </>;
+}
+
+type OutlineNode = AlphaControlState['outline'][number] & { children: OutlineNode[] };
+function buildOutline(headings: AlphaControlState['outline']) {
+  const roots: OutlineNode[] = [];
+  const parentStack: OutlineNode[] = [];
+  for (const heading of headings) {
+    const node: OutlineNode = { ...heading, children: [] };
+    while (parentStack.length && parentStack[parentStack.length - 1].level >= node.level) parentStack.pop();
+    const parent = parentStack[parentStack.length - 1];
+    (parent ? parent.children : roots).push(node);
+    parentStack.push(node);
+  }
+  return roots;
 }

@@ -5,7 +5,7 @@ import { useOfflineStatus } from '../platform/offline';
 import { checkedName, defaults, WorkspaceError, type Preferences, type PreparedDocument, type Workspace } from '../storage/model';
 import { alphaEnabled, workspace } from '../storage/workspace';
 import { Button, EmptyState, IconButton, Mark, Menu } from '../ui/components';
-import { Dialogs, type DialogState } from './Dialogs';
+import { Dialogs, type DialogState, type EditorPaletteAction } from './Dialogs';
 import { errorMessage, LocaleContext, useLocale } from './i18n';
 import { documentLink, library, settingsLink, useRoute } from './route';
 
@@ -46,6 +46,7 @@ export function App() {
 function Shell({ data, loaded, storageFailed, save }: { data: Workspace; loaded: boolean; storageFailed: boolean; save: (prefs: Partial<Preferences>) => Promise<void> }) {
   const { t, language, rtl, number } = useLocale();
   const allowLeave = useRef<(() => boolean) | null>(null);
+  const editorCommands = useRef<(() => readonly EditorPaletteAction[]) | null>(null);
   const route = useRoute(allowLeave);
   const { preferences: prefs } = data;
   const { online, status } = useOfflineStatus();
@@ -249,7 +250,7 @@ function Shell({ data, loaded, storageFailed, save }: { data: Workspace; loaded:
             download={backup} restore={() => backupInput.current?.click()}/>
             : record && AlphaEditor
               ? <AlphaEditor key={record.id} record={record} folder={data.folders.find(folder => folder.id === record.folderId)?.name}
-                preferences={prefs} change={change} actions={actions} allowLeave={allowLeave}/>
+                preferences={prefs} change={change} actions={actions} allowLeave={allowLeave} editorCommands={editorCommands}/>
             : record ? <Editor key={record.id} record={record} folder={data.folders.find(folder => folder.id === record.folderId)?.name}
                 preferences={prefs} change={change} actions={actions}/>
               : <main id="main-content" className="app-failure" tabIndex={-1}><EmptyState icon={<XCircle/>}
@@ -263,6 +264,7 @@ function Shell({ data, loaded, storageFailed, save }: { data: Workspace; loaded:
       {notice && <>{notice.error ? <XCircle size={16}/> : <Check size={16}/>}<span>{notice.message}</span></>}
     </div>
     {dialog && loaded && <Dialogs key={dialog.kind} state={dialog} data={data} busy={busy} problem={problem} close={close}
+      editorCommands={route.view === 'document' ? editorCommands.current?.() : undefined}
       saveFolder={(name, id) => { void run(async () => {
         const folderId = await workspace.saveFolder(name, id);
         close(); location.hash = library('folder', folderId);

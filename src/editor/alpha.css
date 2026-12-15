@@ -32,3 +32,30 @@
 @media (max-width: 730px) {
   .alpha-status .status-counts > span:nth-child(n+2) { display: none; }
 }
+.alpha-checks, .alpha-dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.alpha-checks { margin-block: 12px; column-gap: 16px; }
+.alpha-checks label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.alpha-checks input { accent-color: var(--accent); }
+.alpha-inspector-tools { flex-wrap: wrap; }
+.alpha-format-dialog .alpha-field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.alpha-line-rule { flex-direction: column; align-items: stretch; }
+.alpha-choice-list { max-block-size: min(42vh, 300px); overflow: auto; margin-block: 10px 0; }
+.alpha-choice { display: flex; inline-size: 100%; justify-content: flex-start; text-align: start; gap: 8px; min-block-size: 36px; white-space: normal; }
+.alpha-choice:hover, .alpha-choice.current-command { background: var(--hover); }
+.alpha-choice > span { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.alpha-choice > small, .alpha-font-note { color: var(--muted); font-size: 12px; }
+.alpha-outline button[aria-current] { background: var(--selected-control); }
+.alpha-outline .alpha-outline { padding-inline-start: 10px; margin-block-start: 0; }
+.alpha-outline-row { display: flex; align-items: flex-start; }
+.alpha-outline-row .icon-button { --control: 24px; flex: none; display: grid; place-items: center; padding: 0; }
+.alpha-outline-heading { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.format-bar .icon-button[aria-pressed=mixed] { background: var(--hover); border-style: dashed; }
+.modal.alpha-find-dialog { inset-inline: auto 16px; inset-block-start: min(174px, 16svh); transform: none; }
+.alpha-swatches { display: grid; grid-template-columns: repeat(auto-fit, minmax(30px, 1fr)); gap: 7px; }
+.alpha-swatch {
+  display: grid; place-items: center; min-block-size: 30px; border: 1px solid var(--line-strong);
+  border-radius: var(--r-control); color: white; cursor: pointer;
+}
+.alpha-swatch[aria-pressed=true] { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.alpha-swatch svg { filter: drop-shadow(0 1px 2px black); }
+.alpha-custom-color { margin-block-start: 14px; }

@@ -1,0 +1,151 @@
+diff --git a/packages/core/src/contracts/types.ts b/packages/core/src/contracts/types.ts
+--- a/packages/core/src/contracts/types.ts
++++ b/packages/core/src/contracts/types.ts
+@@ -377,6 +377,10 @@
+    */
+   readonly spaceBeforePt?: number;
+   readonly spaceAfterPt?: number;
++  /** Run properties with different effective values across the selection. */
++  readonly mixedRunProperties?: readonly string[];
++  /** Effective character spacing in points. Absent for a mixed selection. */
++  readonly characterSpacingPt?: number;
+   /**
+    * The paragraph flags the Paragraph dialog shows as checkboxes.
+    *
+diff --git a/packages/core/src/editor/paginated-surface-state.ts b/packages/core/src/editor/paginated-surface-state.ts
+--- a/packages/core/src/editor/paginated-surface-state.ts
++++ b/packages/core/src/editor/paginated-surface-state.ts
+@@ -57,6 +57,8 @@
+   /** `w:spacing/@w:before` and `@w:after` in points, null when the selection disagrees. */
+   readonly spaceBeforePt: number | null;
+   readonly spaceAfterPt: number | null;
++  readonly mixedRunProperties?: readonly string[];
++  readonly characterSpacingPt?: number | null;
+   /**
+    * Effective indent at the selection, in twips, or null with no selection or inside a
+    * table.
+diff --git a/packages/core/src/editor/surface-formatting.ts b/packages/core/src/editor/surface-formatting.ts
+--- a/packages/core/src/editor/surface-formatting.ts
++++ b/packages/core/src/editor/surface-formatting.ts
+@@ -305,6 +305,11 @@
+       case 'sz': {
+         const halfPoints = Number(val);
+         if (Number.isFinite(halfPoints)) next = { ...next, fontSizeHalfPoints: halfPoints };
++        break;
++      }
++      case 'spacing': {
++        const twips = readTwipsMeasure(val);
++        if (twips !== null) next = { ...next, characterSpacingPt: twips / 20 };
+         break;
+       }
+       case 'color':
+@@ -579,6 +584,9 @@
+       ? Math.round(span.style.fontSizePt * 2)
+       : (inherited?.(span.range.paragraphId, span.props).fontSizeHalfPoints ??
+         Math.round(span.style.fontSizePt * 2));
++  const families = familySpans.map(familyOf);
++  const sizes = spans.map(sizeOf);
++  const disagreesOver = <T>(values: readonly T[]): boolean => values.some((value) => value !== values[0]);
+   const caretInherited =
+     emptyStyles.length > 0
+       ? {
+@@ -784,6 +792,17 @@
+       })(),
+     },
+     indent,
++    characterSpacingPt: agreed((entry) => entry.characterSpacingPt),
++    mixedRunProperties: [
++      styles.some((entry) => entry.bold) && !styles.every((entry) => entry.bold) && 'bold',
++      styles.some((entry) => entry.italic) && !styles.every((entry) => entry.italic) && 'italic',
++      styles.some((entry) => entry.underline !== null) && !styles.every((entry) => entry.underline !== null) && 'underline',
++      styles.some((entry) => entry.strike) && !styles.every((entry) => entry.strike) && 'strike',
++      styles.some((entry) => entry.verticalAlign === 'superscript') && !styles.every((entry) => entry.verticalAlign === 'superscript') && 'superscript',
++      styles.some((entry) => entry.verticalAlign === 'subscript') && !styles.every((entry) => entry.verticalAlign === 'subscript') && 'subscript',
++      disagreesOver(families) && 'fontFamily',
++      disagreesOver(sizes) && 'fontSize',
++    ].filter((entry): entry is string => typeof entry === 'string'),
+     // Compared by VALUE across the selection, not by reference: the stops are a fresh array
+     // per paragraph, and two paragraphs with identical stops must read as agreeing.
+     tabStops:
+diff --git a/packages/core/src/editor/docx-editor-derive.ts b/packages/core/src/editor/docx-editor-derive.ts
+--- a/packages/core/src/editor/docx-editor-derive.ts
++++ b/packages/core/src/editor/docx-editor-derive.ts
+@@ -93,6 +93,8 @@
+     ...(formatting.lineSpacing ? { lineSpacing: formatting.lineSpacing } : {}),
+     ...(formatting.spaceBeforePt !== null ? { spaceBeforePt: formatting.spaceBeforePt } : {}),
+     ...(formatting.spaceAfterPt !== null ? { spaceAfterPt: formatting.spaceAfterPt } : {}),
++    ...(formatting.mixedRunProperties?.length ? { mixedRunProperties: formatting.mixedRunProperties } : {}),
++    ...(formatting.characterSpacingPt != null ? { characterSpacingPt: formatting.characterSpacingPt } : {}),
+     ...(formatting.indent !== null ? { indent: formatting.indent } : {}),
+     // Always present, unlike the fields above: each flag carries its own null for "the
+     // selection disagrees", so an absent object and a disagreeing one would be the same
+diff --git a/packages/core/src/editor/docx-editor-equality.ts b/packages/core/src/editor/docx-editor-equality.ts
+--- a/packages/core/src/editor/docx-editor-equality.ts
++++ b/packages/core/src/editor/docx-editor-equality.ts
+@@ -47,6 +47,8 @@
+   lineSpacing: true,
+   spaceBeforePt: true,
+   spaceAfterPt: true,
++  mixedRunProperties: true,
++  characterSpacingPt: true,
+   indent: true,
+   paragraphFlags: true,
+   tabStops: true,
+@@ -96,6 +98,8 @@
+     a.styleId !== b.styleId ||
+     a.spaceBeforePt !== b.spaceBeforePt ||
+     a.spaceAfterPt !== b.spaceAfterPt ||
++    a.mixedRunProperties?.join() !== b.mixedRunProperties?.join() ||
++    a.characterSpacingPt !== b.characterSpacingPt ||
+     a.lineSpacing?.rule !== b.lineSpacing?.rule ||
+     a.lineSpacing?.value !== b.lineSpacing?.value ||
+     // FIELD BY FIELD, like `lineSpacing` above. `indent` is a fresh object on every derive,
+diff --git a/packages/core/src/editor/docx-editor-support.ts b/packages/core/src/editor/docx-editor-support.ts
+--- a/packages/core/src/editor/docx-editor-support.ts
++++ b/packages/core/src/editor/docx-editor-support.ts
+@@ -173,6 +173,12 @@
+         };
+       }
+       return { ok: true, localName: 'color', attributes: { val: value } };
++    }
++    case 'characterSpacing': {
++      if (typeof value !== 'number' || !Number.isInteger(value) || Math.abs(value) > 31680) {
++        return { ok: false, code: 'invalidArgs', reason: 'Character spacing requires signed twips within 1584pt' };
++      }
++      return { ok: true, localName: 'spacing', attributes: { val: String(value) } };
+     }
+     case 'highlight': {
+       if (typeof value !== 'string' || !HIGHLIGHT_NAMES.has(value)) {
+diff --git a/packages/core/src/store/store/text-match.ts b/packages/core/src/store/store/text-match.ts
+--- a/packages/core/src/store/store/text-match.ts
++++ b/packages/core/src/store/store/text-match.ts
+@@ -24,11 +24,9 @@
+  */
+ export const SEARCH_MATCH_LIMIT = 2000;
+ 
+-/**
+- * A word character for the whole-word test: any Unicode letter or number, plus the
+- * underscore. Applied to ONE character at a time.
+- */
+-const WORD_CHAR = /[\p{L}\p{N}_]/u;
++/** Marks and joiners are part of a word in scripts such as Persian. */
++const WORD_END = /[\p{L}\p{M}\p{N}_\u200c\u200d]$/u;
++const WORD_START = /^[\p{L}\p{M}\p{N}_\u200c\u200d]/u;
+ 
+ /** How a text search is narrowed. Options the engine cannot honour are refused, never ignored. */
+ export interface TextMatchOptions {
+@@ -84,11 +82,9 @@
+ 
+ /** Whether a match at `[start, end)` in `text` stands alone as a word. */
+ export function isWholeWord(text: string, start: number, end: number): boolean {
+-  const before = start > 0 ? text[start - 1] : undefined;
+-  const after = end < text.length ? text[end] : undefined;
+-  if (before !== undefined && WORD_CHAR.test(before)) return false;
+-  if (after !== undefined && WORD_CHAR.test(after)) return false;
+-  return true;
++  // Read at most one Unicode code point on either side while keeping UTF-16 offsets.
++  return !WORD_END.test(text.slice(Math.max(0, start - 2), start)) &&
++    !WORD_START.test(text.slice(end, end + 2));
+ }
+ 
+ /** Whether a query is one this module will scan for at all. */
