@@ -1,0 +1,27 @@
+diff --git a/packages/core/src/contracts/editor-image-state.ts b/packages/core/src/contracts/editor-image-state.ts
+index b44d461..c4e4231 100644
+--- a/packages/core/src/contracts/editor-image-state.ts
++++ b/packages/core/src/contracts/editor-image-state.ts
+@@ -24,6 +24,9 @@ import type { ShapeFormatState } from '../store/package/shape-format.ts';
+  */
+ export interface SelectedImageState {
+   readonly id: string;
++  /** Model location of this selected drawing, including when there is no text selection. */
++  readonly anchorParagraphId?: string;
++  readonly anchorOffset?: number;
+   readonly kind: DrawingKind;
+   readonly widthEmu: number;
+   /**
+diff --git a/packages/core/src/editor/docx-editor-images.ts b/packages/core/src/editor/docx-editor-images.ts
+index d9f3dfd..f0db889 100644
+--- a/packages/core/src/editor/docx-editor-images.ts
++++ b/packages/core/src/editor/docx-editor-images.ts
+@@ -222,6 +222,8 @@ export function selectedImageStateOf(surface: PaginatedSurface | null): Selected
+   const transform = record.transform;
+   return Object.freeze({
+     id: record.drawingNodeId,
++    anchorParagraphId: record.paragraphId,
++    anchorOffset: record.start,
+     kind: projection.kind,
+     widthEmu: projection.extentEmu.cx,
+     heightEmu: displayedTextHeightEmu(record, projection) ?? projection.extentEmu.cy,

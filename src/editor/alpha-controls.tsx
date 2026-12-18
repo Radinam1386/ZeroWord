@@ -6,6 +6,10 @@ import { Button, IconButton, Modal } from '../ui/components';
 import { AlphaFind } from './AlphaFind';
 import { ColorDialog, FontDialog, ParagraphDialog, recentValues, rememberValue, StyleDialog } from './AlphaFormatting';
 import { FurnitureDistanceDialog, identifyPaper, measure, PageBreakDialog, PageSetupDialog, validPageSetup, type LayoutView } from './AlphaLayout';
+import { AlphaImageInspector } from './AlphaImageInspector';
+import { ElementsDialog } from './AlphaElements';
+import { InsertTableDialog, TableEditDialog, type TableDialogKind } from './AlphaTables';
+import { imageAccept, readAlphaImage } from './alpha-images';
 import { paperSizes } from './alpha-blank';
 
 const marks = [
@@ -143,13 +147,18 @@ type ControlProps = {
   view: LayoutView;
   defaultPageRegions: boolean; fontSources: readonly FontSource[]; acceptFont: (source: FontSource) => void; inspector?: boolean;
 };
-type Choice = { label: string; command: EditorCommand; value?: string };
+type Choice = { label: string; value?: string } &
+  ({ command: EditorCommand; action?: undefined } | { command?: undefined; action: () => void });
+type AdditionalDialog = TableDialogKind | 'insert-table' | 'symbols' | 'bookmarks';
+const tableDialogs = ['split-cell', 'table-width', 'table-borders', 'cell-fill', 'delete-table'] as const;
 
 export function AlphaControls({ engine, state, report, focus, view, fontSources, acceptFont, defaultPageRegions, inspector = false }: ControlProps) {
-  const { t } = useLocale();
-  const [dialog, setDialog] = useState<'find' | 'link' | 'font' | 'styles' | 'paragraph' | 'size' | 'spacing' | 'color' | 'highlight' | 'page' | 'page-break' | 'furniture-spacing' | 'remove-furniture' | null>(null);
+  const { t, number } = useLocale();
+  const [dialog, setDialog] = useState<'find' | 'link' | 'font' | 'styles' | 'paragraph' | 'size' | 'spacing' | 'color' | 'highlight' | 'page' | 'page-break' | 'furniture-spacing' | 'remove-furniture' | AdditionalDialog | null>(null);
   const dialogSelection = useRef<ReturnType<Editor['retainSelection']>>(null);
   const imageInput = useRef<HTMLInputElement>(null);
+  const imageTarget = useRef<ReturnType<Editor['getSelectionRange']>>(null);
+  const imageBusy = useRef(false);
   const pickerSelection = useRef<ReturnType<Editor['retainSelection']>>(null);
   const dialogRange = useRef<ReturnType<Editor['getSelectionRange']>>(null);
   const pickerRange = useRef<ReturnType<Editor['getSelectionRange']>>(null);
@@ -244,11 +253,12 @@ export function AlphaControls({ engine, state, report, focus, view, fontSources,
         onBlur={releasePickerSelection}
         onChange={event => {
           const option = options.find((item, index) => (item.value ?? String(index)) === event.currentTarget.value);
-          if (option) run(option.command);
+          if (option?.command) run(option.command);
+          else option?.action();
           releasePickerSelection();
         }}>
         <option value="" disabled>{currentLabel}</option>
-        {options.map(({ label: title, command, value: key }, index) => <option key={title} value={key ?? String(index)} disabled={!engine.can(command).ok}>{title}</option>)}
+        {options.map(({ label: title, command, value: key }, index) => <option key={title} value={key ?? String(index)} disabled={command && !engine.can(command).ok}>{title}</option>)}
       </select>
     </label>;
 
@@ -271,7 +281,18 @@ export function AlphaControls({ engine, state, report, focus, view, fontSources,
   const markButtons = <div className="toolbar-group">
     {marks.map(({ mark, en, fa, Icon }) => commandButton(t(en, fa), { type: 'toggleMark', mark }, <Icon size={16}/>, true))}
   </div>;
+  const applyTable = (command: EditorCommand, returnFocus = true) => {
+    const result = engine.exec(command);
+    report(result.ok ? '' : result.reason ?? t('The table change could not be applied.', 'تغییر جدول اعمال نشد.'));
+    if (returnFocus) focus();
+    return result.ok;
+  };
+  const tableDialog = tableDialogs.find(kind => kind === dialog);
   const activeDialog = <>
+    {dialog === 'insert-table' && <InsertTableDialog run={run} close={closeDialog} focus={focus}/>}
+    {tableDialog && <TableEditDialog kind={tableDialog} engine={engine} run={applyTable} close={closeDialog} focus={focus}/>}
+    {(dialog === 'symbols' || dialog === 'bookmarks') && <ElementsDialog kind={dialog} engine={engine} run={run}
+      close={closeDialog} focus={focus}/>}
     {dialog === 'find' && <AlphaFind engine={engine} close={closeDialog}/>}
     {dialog === 'font' && <FontDialog engine={engine} format={format} sources={fontSources} acceptFont={acceptFont} run={run} close={closeDialog}/>}
     {dialog === 'styles' && <StyleDialog engine={engine} active={format?.styleId} run={run} close={closeDialog}/>}
@@ -308,7 +329,10 @@ export function AlphaControls({ engine, state, report, focus, view, fontSources,
     command: { type: 'setPageSetup', pageWidth: landscape ? height : width, pageHeight: landscape ? width : height,
       orientation: landscape ? 'landscape' : 'portrait' },
   }));
-  const image = engine.getSelectedImage();
+  const image = snapshot?.image;
+  const table = snapshot?.table;
+  const cells = table ? engine.getTableCellSelection() : null;
+  const link = snapshot?.formatting && engine.query({ type: 'hyperlinkAt' });
 
   if (inspector) {
     const textColor = format?.color?.kind === 'hex' ? format.color.value.toUpperCase() : 'auto';
@@ -342,6 +366,67 @@ export function AlphaControls({ engine, state, report, focus, view, fontSources,
     });
     const definedStyles = engine.getDocumentStyles().filter(style => style.type === 'paragraph');
     return <>
+      {image && !image.shapeFormat && <AlphaImageInspector key={image.id} engine={engine} image={image} focus={focus} report={report}/>}
+      {table && !image && <section className="inspector-section alpha-object-inspector" aria-label={t('Selected table', 'جدول انتخاب‌شده')}>
+        <h3>{t('Table', 'جدول')}</h3>
+        <p className="alpha-object-meta">{cells
+          ? t(number(cells.cellIds.length) + ' cells selected', number(cells.cellIds.length) + ' خانه انتخاب‌شده')
+          : t('Row ' + number(table.rowIndex + 1) + ' of ' + number(table.rows) + ' · Column ' + number(table.columnIndex + 1) + ' of ' + number(table.columns),
+            'ردیف ' + number(table.rowIndex + 1) + ' از ' + number(table.rows) + ' · ستون ' + number(table.columnIndex + 1) + ' از ' + number(table.columns))}</p>
+        {picker(t('Table actions', 'کارهای جدول'), [
+          { label: t('Add row above', 'درج ردیف بالا'), command: { type: 'insertRow', where: 'above' } },
+          { label: t('Add row below', 'درج ردیف پایین'), command: { type: 'insertRow', where: 'below' } },
+          { label: t('Add column left', 'درج ستون چپ'), command: { type: 'insertColumn', where: 'left' } },
+          { label: t('Add column right', 'درج ستون راست'), command: { type: 'insertColumn', where: 'right' } },
+          { label: t('Delete row', 'حذف ردیف'), command: { type: 'deleteRow' } },
+          { label: t('Delete column', 'حذف ستون'), command: { type: 'deleteColumn' } },
+          { label: t('Delete table…', 'حذف جدول…'), action: () => openDialog('delete-table') },
+        ])}
+        <div className="alpha-object-actions">
+          {([
+            ['table', t('Select table', 'انتخاب جدول')], ['row', t('Select row', 'انتخاب ردیف')], ['column', t('Select column', 'انتخاب ستون')],
+          ] as const).map(([region, label]) => <Button className="secondary" key={region}
+            disabled={!engine.can({ type: 'selectTableRegion', region }).ok}
+            onPointerDown={event => event.preventDefault()} onClick={() => applyTable({ type: 'selectTableRegion', region })}>
+            {label}</Button>)}
+          <Button className="secondary" disabled={!engine.can({ type: 'mergeCells' }).ok}
+            onPointerDown={event => event.preventDefault()} onClick={() => applyTable({ type: 'mergeCells' })}>{t('Merge cells', 'ادغام خانه‌ها')}</Button>
+          <Button className="secondary" disabled={!engine.query({ type: 'splitCellConfig' })}
+            onPointerDown={event => event.preventDefault()} onClick={() => openDialog('split-cell')}>{t('Split cell…', 'تقسیم خانه…')}</Button>
+        </div>
+        <details className="alpha-object-details">
+          <summary>{t('Layout and style', 'چیدمان و سبک')}</summary>
+          <div className="alpha-object-actions">
+            <Button className="secondary" onPointerDown={event => event.preventDefault()} onClick={() => openDialog('table-width')}>
+              {t('Table width…', 'عرض جدول…')}</Button>
+            <Button className="secondary" disabled={!engine.can({ type: 'toggleHeaderRow' }).ok}
+              onPointerDown={event => event.preventDefault()} onClick={() => applyTable({ type: 'toggleHeaderRow' })}>
+              {t('Toggle repeating header', 'تغییر تکرار سرستون')}</Button>
+          </div>
+          {picker(t('Table alignment', 'تراز جدول'), alignments.slice(0, 3).map(({ align, en, fa }) => ({
+            label: t(en, fa), command: { type: 'setTableProperties', justification: align as 'left' | 'center' | 'right' },
+          })))}
+          {picker(t('Cell vertical alignment', 'تراز عمودی خانه'), [
+            { label: t('Top', 'بالا'), command: { type: 'setTableCellVerticalAlignment', alignment: 'top' } },
+            { label: t('Center', 'وسط'), command: { type: 'setTableCellVerticalAlignment', alignment: 'center' } },
+            { label: t('Bottom', 'پایین'), command: { type: 'setTableCellVerticalAlignment', alignment: 'bottom' } },
+          ])}
+          <div className="alpha-object-actions">
+            <Button className="secondary" disabled={!engine.can({ type: 'setCellFill', color: null }).ok}
+              onPointerDown={event => event.preventDefault()} onClick={() => openDialog('cell-fill')}>
+              {t('Cell background…', 'رنگ زمینهٔ خانه…')}</Button>
+            <Button className="secondary" disabled={!engine.can({ type: 'setTableBorders', scope: 'none', target: 'all' }).ok}
+              onPointerDown={event => event.preventDefault()} onClick={() => openDialog('table-borders')}>
+              {t('Cell borders…', 'کادر خانه‌ها…')}</Button>
+          </div>
+        </details>
+      </section>}
+      {link && <section className="inspector-section alpha-object-inspector">
+        <h3>{t('Hyperlink', 'پیوند')}</h3>
+        <p className="alpha-object-meta"><bdi>{link.href}</bdi></p>
+        <Button className="secondary" disabled={!engine.can({ type: 'removeHyperlink' }).ok}
+          onPointerDown={event => event.preventDefault()} onClick={() => run({ type: 'removeHyperlink' })}>{t('Remove link', 'حذف پیوند')}</Button>
+      </section>}
       <section className="inspector-section"><h3>{t('Typography', 'تایپوگرافی')}</h3>
         {typography}
         <div className="toolbar-group alpha-inspector-tools">
@@ -444,21 +529,6 @@ export function AlphaControls({ engine, state, report, focus, view, fontSources,
         </>}
       </section>
       }
-      {image && <section className="inspector-section"><h3>{t('Image size', 'اندازهٔ تصویر')}</h3>
-        {picker(t('Resize selected image', 'تغییر اندازهٔ تصویر انتخاب‌شده'), [80, 120].map(percent => ({
-          label: String(percent) + '%', command: {
-            type: 'setImageProperties', widthEmu: Math.round(image.widthEmu * percent / 100), heightEmu: Math.round(image.heightEmu * percent / 100),
-          },
-        })))}
-      </section>}
-      {snapshot?.table && <section className="inspector-section"><h3>{t('Table', 'جدول')}</h3>
-        {picker(t('Table actions', 'کارهای جدول'), [
-          { label: t('Add row below', 'درج ردیف پایین'), command: { type: 'insertRow', where: 'below' } },
-          { label: t('Add column right', 'درج ستون راست'), command: { type: 'insertColumn', where: 'right' } },
-          { label: t('Delete row', 'حذف ردیف'), command: { type: 'deleteRow' } },
-          { label: t('Delete column', 'حذف ستون'), command: { type: 'deleteColumn' } },
-        ])}
-      </section>}
       {activeDialog}
     </>;
   }
@@ -474,32 +544,40 @@ export function AlphaControls({ engine, state, report, focus, view, fontSources,
       <div className="toolbar-group">
         {picker(t('Insert', 'درج'), [
           { label: t('Page break', 'شکست صفحه'), command: { type: 'insertBreak', kind: 'page' } },
+          { label: t('Insert table…', 'درج جدول…'), action: () => openDialog('insert-table') },
+          { label: t('Special characters…', 'نویسه‌های ویژه…'), action: () => openDialog('symbols') },
+          { label: t('Bookmarks…', 'نشانک‌ها…'), action: () => openDialog('bookmarks') },
           { label: t('Table (2 × 3)', 'جدول (۲ × ۳)'), command: { type: 'insertTable', rows: 2, cols: 3 } },
           { label: t('Bulleted list', 'فهرست نشانه‌دار'), command: { type: 'toggleList', kind: 'bullet' } },
           { label: t('Numbered list', 'فهرست شماره‌دار'), command: { type: 'toggleList', kind: 'ordered' } },
         ])}
-        <Button className="secondary" onPointerDown={event => event.preventDefault()} onClick={() => imageInput.current?.click()}>{t('Image', 'تصویر')}</Button>
-        <input ref={imageInput} type="file" hidden accept="image/png,image/jpeg,image/gif" onChange={event => {
+        <Button className="secondary" onPointerDown={event => event.preventDefault()} onClick={() => {
+          imageTarget.current = engine.getSelectionRange();
+          imageInput.current?.click();
+        }}>{t('Image', 'تصویر')}</Button>
+        <input ref={imageInput} type="file" hidden accept={imageAccept} onChange={event => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
-          if (!file) return;
-          const mime = file.type;
-          if (!file.size || file.size > 10 * 1024 * 1024 || (mime !== 'image/png' && mime !== 'image/jpeg' && mime !== 'image/gif')) {
-            report(t('Choose a PNG, JPEG or GIF image under 10 MB.', 'تصویر PNG، JPEG یا GIF کوچک‌تر از ۱۰ مگابایت انتخاب کنید.'));
-            return;
-          }
+          const range = imageTarget.current ?? engine.getSelectionRange();
+          imageTarget.current = null;
+          if (!file || imageBusy.current) return;
           const expectedPackageRevision = engine.getDocumentHandle().revision;
-          void Promise.all([file.arrayBuffer(), createImageBitmap(file)]).then(async ([bytes, bitmap]) => {
-            const widthPoints = bitmap.width * .75;
-            const heightPoints = bitmap.height * .75;
-            bitmap.close();
-            const result = await engine.executeImageCommand({
-              type: 'insertImage', data: new Uint8Array(bytes), mime, widthPoints, heightPoints, expectedPackageRevision,
-            });
-            report(result.ok ? '' : result.reason ?? t('The image could not be inserted here.', 'تصویر در این محل درج نشد.'));
-            focus();
-          })
-            .catch(() => report(t('The image could not be opened.', 'تصویر باز نشد.')));
+          imageBusy.current = true;
+          void (async () => {
+            try {
+              const picture = await readAlphaImage(file);
+              if (!picture) throw new Error('Unsupported picture format');
+              if (!range || JSON.stringify(range) !== JSON.stringify(engine.getSelectionRange())) {
+                report(t('Select where to insert the picture again.', 'محل درج تصویر را دوباره انتخاب کنید.'));
+                return;
+              }
+              const result = await engine.executeImageCommand({ type: 'insertImage', ...picture, expectedPackageRevision });
+              report(result.ok ? '' : result.reason ?? t('The image could not be inserted here.', 'تصویر در این محل درج نشد.'));
+              focus();
+            } catch {
+              report(t('Choose a valid PNG, JPEG or GIF image under 10 MB.', 'تصویر معتبر PNG، JPEG یا GIF کوچک‌تر از ۱۰ مگابایت انتخاب کنید.'));
+            } finally { imageBusy.current = false; }
+          })();
         }}/>
         <Button className="secondary" onPointerDown={event => event.preventDefault()} onClick={() => openDialog('link')}>{t('Link', 'پیوند')}</Button>
       </div>

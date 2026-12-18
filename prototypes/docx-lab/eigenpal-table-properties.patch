@@ -1,0 +1,233 @@
+diff --git a/packages/core/src/editor/table-command-plan.ts b/packages/core/src/editor/table-command-plan.ts
+index 741b3ec..9cd17e0 100644
+--- a/packages/core/src/editor/table-command-plan.ts
++++ b/packages/core/src/editor/table-command-plan.ts
+@@ -33,6 +33,7 @@ import {
+   MIN_TABLE_BORDER_SIZE_EIGHTHS,
+   MIN_TABLE_COLUMN_WIDTH_TWIPS,
+ } from '../store/store/table-constraints.ts';
++import { mirroredAlignment } from '../layout/table-alignment.ts';
+ import { tableInteractionIndex } from '../layout/semantic-table-interaction.ts';
+ import { tableAnchorAt } from '../layout/semantic-cell-selection.ts';
+ import type { CellSelection } from '../layout/semantic-cell-selection.ts';
+@@ -748,17 +749,6 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
+     return refusal('locked', 'the document is open for viewing');
+   }
+ 
+-  switch (command.type) {
+-    case 'toggleHeaderRow':
+-    case 'setTableProperties':
+-      return refusal(
+-        'unsupported',
+-        `command '${command.type}' is not supported by the tree editor`
+-      );
+-    default:
+-      break;
+-  }
+-
+   const shapeError = validateTableCommandShape(command);
+   if (shapeError) return shapeError;
+ 
+@@ -803,6 +793,44 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
+   }
+ 
+   switch (command.type) {
++    case 'toggleHeaderRow': {
++      if (input.suggestingAuthor) return refusal('unsupported', 'cannot change header rows while tracking changes');
++      if (!anchor) return refusal('unsupported', 'the selection is not inside a table');
++      const topology = readEditableTableTopology(part.root, anchor.tableId);
++      if (!topology.ok) return refusal('unsupported', 'the table grid is not editable');
++      const [first, ...rest] = topology.topology.rows;
++      const isHeader = ({ row }: typeof first) => {
++        const properties = wmlChildNamed(row, 'trPr');
++        const flag = properties && wmlChildNamed(properties, 'tblHeader');
++        return flag && !['0', 'false', 'off'].includes(wmlAttributeValue(flag, 'val') ?? '');
++      };
++      if (!first || first.row.id !== anchor.rowId || rest.some(isHeader))
++        return refusal('unsupported', 'only the first row of a single-header table can be toggled');
++      return planValidated(part, [{ op: 'setTableProperties', tableId: anchor.tableId,
++        headerRowCount: isHeader(first) ? 0 : 1 }], { kind: 'preserveSelection' });
++    }
++    case 'setTableProperties': {
++      if (input.suggestingAuthor) return refusal('unsupported', 'cannot change table properties while tracking changes');
++      if (!anchor) return refusal('unsupported', 'the selection is not inside a table');
++      const { width, widthType, justification } = command;
++      if (width === undefined && widthType === undefined && justification === undefined)
++        return refusal('invalidArgs', 'no table property was provided');
++      if (widthType != null && widthType !== 'auto' && widthType !== 'pct' && widthType !== 'dxa')
++        return refusal('invalidArgs', 'invalid table width unit');
++      if (width != null && widthType == null ||
++          (widthType === 'pct' || widthType === 'dxa') && width == null)
++        return refusal('invalidArgs', 'table width and unit must be supplied together');
++      const preferredWidth: Extract<TreeDocOp, { op: 'setTableProperties' }>['preferredWidth'] = widthType === undefined && width === undefined ? undefined
++        : widthType == null ? null : { type: widthType, value: width ?? 0 };
++      return planValidated(part, [{
++        op: 'setTableProperties', tableId: anchor.tableId,
++        ...(preferredWidth === undefined ? {} : { preferredWidth }),
++        ...(justification === undefined ? {} : {
++          justification: justification && isVisualRtlTable(input.layout, anchor.tableId)
++            ? mirroredAlignment(justification) : justification,
++        }),
++      }], { kind: 'preserveSelection' });
++    }
+     case 'mergeCells':
+     case 'splitCell': {
+       if (!anchor) return refusal('unsupported', 'the selection is not inside a table');
+@@ -986,14 +1014,5 @@ export function tableCommandCanSupport(command: EditorCommand): {
+   if (!isTableEditorCommand(command)) {
+     return { supported: false, reason: `command '${command.type}' is not a table command` };
+   }
+-  switch (command.type) {
+-    case 'toggleHeaderRow':
+-    case 'setTableProperties':
+-      return {
+-        supported: false,
+-        reason: `command '${command.type}' is not supported by the tree editor`,
+-      };
+-    default:
+-      return { supported: true };
+-  }
++  return { supported: true };
+ }
+diff --git a/packages/core/src/editor/table-select-plan.ts b/packages/core/src/editor/table-select-plan.ts
+index e345a0a..e5fa253 100644
+--- a/packages/core/src/editor/table-select-plan.ts
++++ b/packages/core/src/editor/table-select-plan.ts
+@@ -5,6 +5,7 @@ import type { EditorCommand } from '@docx-editor.dev/core/contracts/editor';
+ import {
+   coversWholeTable,
+   tableContextAt,
++  tableAxisSelection,
+   wholeTableCellSelection,
+   type CellSelection,
+ } from '../layout/semantic-cell-selection.ts';
+@@ -18,17 +19,12 @@ export function planSelectTableRegion(
+   input: TableCommandPlannerInput,
+   command: SelectTableRegion
+ ): TableCommandPlan {
+-  if (command.region !== 'table') {
+-    return {
+-      ok: false,
+-      code: 'unsupported',
+-      reason: `selecting a table ${command.region} is not supported yet`,
+-    };
+-  }
+   const tableId =
+     input.cellSelection?.tableId ??
+     tableContextAt(input.layout, input.selection.head.paragraphId)?.tableId;
+-  const cells = tableId === undefined ? null : wholeTableCellSelection(input.layout, tableId);
++  const cells = command.region === 'table'
++    ? tableId === undefined ? null : wholeTableCellSelection(input.layout, tableId)
++    : tableAxisSelection(input.layout, input.selection.head.paragraphId, command.region);
+   if (!cells)
+     return { ok: false, code: 'unsupported', reason: 'the selection is not inside a table' };
+   return { ok: true, ops: [], selection: { kind: 'selectCells', cells } };
+diff --git a/packages/core/src/layout/semantic-cell-selection.ts b/packages/core/src/layout/semantic-cell-selection.ts
+index db5bd4a..5995da1 100644
+--- a/packages/core/src/layout/semantic-cell-selection.ts
++++ b/packages/core/src/layout/semantic-cell-selection.ts
+@@ -295,6 +295,21 @@ export function cellSelectionBetween(
+   };
+ }
+ 
++/** Use the same merge-aware rectangle as pointer selection for the current row or column. */
++export function tableAxisSelection(
++  layout: SemanticLayout, paragraphId: string, region: 'row' | 'column'
++): CellSelection | null {
++  const cell = cellAddressAt(layout, paragraphId);
++  const table = cell && tableIndex(layout).get(cell.tableId);
++  if (!cell || !table) return null;
++  if (region === 'row') return cellSelectionBetween(layout,
++    { ...cell, gridColumn: 0, gridSpan: 1 },
++    { ...cell, gridColumn: columnCountOf(table) - 1, gridSpan: 1 });
++  return cellSelectionBetween(layout,
++    { ...cell, rowIndex: 0 },
++    { ...cell, rowIndex: table.rows.size - 1 });
++}
++
+ /** Every cell of a table, as one rectangle; null when the table is not laid out. */
+ export function wholeTableCellSelection(
+   layout: SemanticLayout,
+diff --git a/packages/core/src/store/store/tree-op-table-authoring.ts b/packages/core/src/store/store/tree-op-table-authoring.ts
+index e4f5ef2..c7b0e07 100644
+--- a/packages/core/src/store/store/tree-op-table-authoring.ts
++++ b/packages/core/src/store/store/tree-op-table-authoring.ts
+@@ -13,6 +13,7 @@ import {
+   patchTrPrChild,
+   patchTcPrChild,
+   removeTrPrChild,
++  removeTblPrChild,
+ } from './tree-op-table-properties.ts';
+ import { isWmlElement, wmlChildNamed } from './tree-op-table-shared.ts';
+ import { readEditableTableTopology } from './tree-op-table-topology.ts';
+@@ -25,11 +26,22 @@ type Op = Extract<TreeDocOp, { op: 'setTableProperties' }>;
+ export function validateTableProperties(part: OoxmlPart, op: Op): TreeOpRejection | null {
+   if (
+     !Object.keys(op).every((key) =>
+-      ['op', 'tableId', 'styleId', 'headerRowCount', 'columnWidthsTwips'].includes(key)
++      ['op', 'tableId', 'styleId', 'headerRowCount', 'columnWidthsTwips', 'preferredWidth', 'justification'].includes(key)
+     )
+   )
+     return 'invalidArgs';
+   if (typeof op.tableId !== 'string') return 'invalidArgs';
++  if (op.justification != null && !['left', 'center', 'right'].includes(op.justification))
++    return 'invalidArgs';
++  const width = op.preferredWidth;
++  if (width !== undefined && width !== null) {
++    if (!['auto', 'pct', 'dxa'].includes(width.type) || !Number.isInteger(width.value))
++      return 'invalidArgs';
++    if (width.type === 'auto' ? width.value !== 0 :
++      width.value < 1 || width.value > (width.type === 'pct' ? 5000 : 63360))
++      return 'invalidArgs';
++  }
++  if (op.columnWidthsTwips !== undefined && width !== undefined) return 'invalidArgs';
+   const result = readEditableTableTopology(part.root, op.tableId);
+   if (!result.ok) return result.reason === 'duplicate-node-id' ? 'unknown-table' : result.reason;
+   const { rows, gridColumns, hasMerge } = result.topology;
+@@ -140,6 +152,22 @@ export function applyTableProperties(part: OoxmlPart, op: Op, options?: EditOpti
+       'tblPr',
+       leaf(wmlChildNamed(updated, 'tblPr') ?? fresh('tblPr'), 'tblStyle', { val: op.styleId })
+     );
++  const setProperty = (name: string, attrs: Record<string, string> | null) => {
++    const props = wmlChildNamed(updated, 'tblPr');
++    if (attrs) {
++      updated = patch(updated, 'tblPr', leaf(props ?? fresh('tblPr'), name, attrs));
++    } else if (props) {
++      const removed = removeTblPrChild(props, name);
++      if (removed.ok) updated = {
++        ...updated,
++        children: updated.children.map((node) => node.id === props.id ? removed.container : node),
++      } as OoxmlElement;
++    }
++  };
++  if (op.preferredWidth !== undefined)
++    setProperty('tblW', op.preferredWidth ? { w: String(op.preferredWidth.value), type: op.preferredWidth.type } : null);
++  if (op.justification !== undefined)
++    setProperty('jc', op.justification ? { val: op.justification } : null);
+   const replacements = new Map<string, OoxmlNode>();
+   const cellWidths = new Map<string, number>();
+   if (op.columnWidthsTwips) {
+diff --git a/packages/core/src/store/store/tree-op-types.ts b/packages/core/src/store/store/tree-op-types.ts
+index a2282d3..23b1562 100644
+--- a/packages/core/src/store/store/tree-op-types.ts
++++ b/packages/core/src/store/store/tree-op-types.ts
+@@ -768,6 +768,8 @@ export type TreeDocOp =
+       readonly styleId?: string;
+       readonly headerRowCount?: number;
+       readonly columnWidthsTwips?: readonly number[];
++      readonly preferredWidth?: { readonly type: 'auto' | 'pct' | 'dxa'; readonly value: number } | null;
++      readonly justification?: 'left' | 'center' | 'right' | null;
+     }
+   | {
+       /** Set one authored table row to an exact height in twips. */
+diff --git a/packages/core/src/editor/docx-editor-support.ts b/packages/core/src/editor/docx-editor-support.ts
+index 00506d4..2c42bae 100644
+--- a/packages/core/src/editor/docx-editor-support.ts
++++ b/packages/core/src/editor/docx-editor-support.ts
+@@ -815,5 +821,5 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
+     }
+     case 'selectTableRegion':
+-      return command.region === 'table'
++      return command.region === 'table' || command.region === 'row' || command.region === 'column'
+         ? { supported: true, mutating: false }
+         : { supported: false, reason: `selecting a table ${command.region} is not supported yet` };

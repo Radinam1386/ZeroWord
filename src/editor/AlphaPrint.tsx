@@ -10,6 +10,8 @@ const hasPaint = (page: HTMLElement | null): page is HTMLElement => Boolean(page
 
 function snapshotSheet(page: HTMLElement) {
   const copy = page.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll('[data-docx-caret], .docx-cell-selection-rect, .docx-image-selection-overlay, .docx-table-resize-preview')
+    .forEach(element => element.remove());
   copy.style.width = page.offsetWidth + 'px';
   copy.style.height = page.offsetHeight + 'px';
   return copy;

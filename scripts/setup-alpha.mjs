@@ -12,11 +12,11 @@ const revision = 'a3be68083166340ee50fbfe9718b838835cc013a';
 const lab = resolve(root, 'prototypes/docx-lab');
 const run = (binary, args, cwd) => execFileSync(binary, args, { cwd, stdio: 'inherit' });
 const exists = path => access(path).then(() => true, () => false);
-const stamp = 'zeroword-phase-5a';
+const stamp = 'zeroword-phase-5c';
 const buildStamp = dir => resolve(dir, 'packages/core/dist', stamp);
 const build = (dir, pkg) => run('bun', ['run', '--filter', '@docx-editor.dev/' + pkg, 'build'], dir);
 const head = dir => execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
-const patches = ['eigenpal-rtl-replacement.patch', 'eigenpal-composition-fragment.patch', 'eigenpal-formatting-state.patch', 'eigenpal-mixed-format.patch']
+const patches = ['eigenpal-rtl-replacement.patch', 'eigenpal-composition-fragment.patch', 'eigenpal-formatting-state.patch', 'eigenpal-mixed-format.patch', 'eigenpal-table-properties.patch', 'eigenpal-picture-anchor.patch']
   .map(name => resolve(lab, name));
 const hash = createHash('sha256');
 for (const patch of patches) hash.update(await readFile(patch));

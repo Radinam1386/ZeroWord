@@ -18,7 +18,8 @@
     "test:alpha": "node tests/alpha.mjs",
     "test:alpha:stabilization": "node tests/alpha-stabilization.mjs",
     "test:alpha:phase5a": "node tests/alpha-phase5a.mjs",
-    "test:alpha:phase5b": "node tests/alpha-phase5b.mjs"
+    "test:alpha:phase5b": "node tests/alpha-phase5b.mjs",
+    "test:alpha:phase5c": "node tests/alpha-phase5c.mjs"
   },
   "dependencies": {
     "@docx-editor.dev/core": "2.43.0",

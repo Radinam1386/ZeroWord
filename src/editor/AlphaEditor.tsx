@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { ArrowDownToLine, ChevronDown, ChevronUp, FileText, Printer, Save } from 'lucide-react';
 import { ContextMenuItem, ContextMenuStart, DocxEditor, DocxEditorContextMenu, useOpenFailure, type DocxEditorRef } from '@docx-editor.dev/react';
-import type { Editor as Engine, FontSource } from '@docx-editor.dev/core';
+import type { Editor as Engine, FontSource, TableInteractionLabelKey } from '@docx-editor.dev/core';
 import { createFontSource } from '@docx-editor.dev/core/editor';
 import '@docx-editor.dev/core/styles/editor.css';
 import './alpha.css';
@@ -226,6 +226,15 @@ function EditCopy(props: Props & { source: Source }) {
     'contextMenu.delete': t('Delete', 'حذف'),
     'contextMenu.selectAll': t('Select all', 'انتخاب همه'),
   };
+  const tableLabel = useMemo(() => {
+    const labels: Record<TableInteractionLabelKey, string> = {
+      'table.insertRowBelow': t('Insert row below', 'درج ردیف پایین'),
+      'table.insertColumnRight': t('Insert column right', 'درج ستون راست'),
+      'table.selectTable': t('Select table', 'انتخاب جدول'),
+    };
+    return (key: TableInteractionLabelKey) => labels[key];
+  }, [t]);
+  useEffect(() => { engine?.setTableInteractionLabel(tableLabel); }, [engine, tableLabel]);
   const canvas = <>
     {engine && printing && <AlphaPrintPreview engine={engine} host={engineHost} close={() => setPrinting(false)}/>}
     <div className={rulers ? "alpha-engine alpha-engine-rulers" : "alpha-engine"} dir="ltr" ref={engineHost}

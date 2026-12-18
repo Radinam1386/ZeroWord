@@ -1,5 +1,5 @@
 .alpha-canvas { overflow: hidden; scrollbar-gutter: auto; }
-.alpha-engine { block-size: 100%; min-inline-size: 0; }
+.alpha-engine { block-size: 100%; min-inline-size: 0; isolation: isolate; }
 .alpha-engine > .docx-editor-one-surface__viewport {
   box-sizing: border-box;
   block-size: 100%;
@@ -98,3 +98,22 @@
   body:has(> .alpha-print-pages) > :not(.alpha-print-pages) { display: none !important; }
   body > .alpha-print-pages { display: block !important; color-scheme: light; background: white; margin: 0; padding: 0; }
 }
+.alpha-table-grid {
+  display: grid; grid-template-columns: repeat(8, 24px); gap: 5px;
+  inline-size: max-content; margin-block-start: 16px;
+}
+.alpha-table-grid > span {
+  block-size: 19px; border: 1px solid var(--line-strong); border-radius: 3px; cursor: pointer;
+}
+.alpha-table-grid > span[data-selected=true] { border-color: var(--state-edge); background: var(--selected-control); }
+.alpha-object-summary, .alpha-object-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.alpha-object-summary { justify-content: space-between; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.alpha-object-summary .icon-button { --control: 28px; }
+.alpha-object-actions > .button { min-block-size: 30px; white-space: normal; text-align: start; }
+.alpha-object-meta { margin-block: 0 4px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.alpha-object-details summary { font-size: 12px; cursor: pointer; }
+.alpha-object-details[open] > :not(summary) { margin-block-start: 6px; }
+.alpha-object-details .select-shell > select { max-inline-size: 100%; }
+.alpha-engine .docx-table-divider-handle,
+.alpha-engine .docx-table-edge-handle-right { box-shadow: inset 1px 0 var(--doc-accent); }
+.alpha-engine .docx-table-row-divider-handle { box-shadow: inset 0 1px var(--doc-accent); }
